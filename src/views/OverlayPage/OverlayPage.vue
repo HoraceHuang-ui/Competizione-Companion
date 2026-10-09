@@ -258,6 +258,34 @@ const rpmRedline = computed(() => {
 /** 写回：合并进 props.redlineByCar 后下发（主进程 applyPatch 会做浅合并） */
 // ---------------- 「Delta 条」的显示数据（整圈 / Sector） ----------------
 /** ChipSelect 的选项值；标签走 i18n */
+/** 排行榜窗口：我前面几行 / 我后面几行（1~5，默认 2 / 3） */
+const LEADERBOARD_ROWS_MIN = 1
+const LEADERBOARD_ROWS_MAX = 5
+const LEADERBOARD_AHEAD_DEFAULT = 2
+const LEADERBOARD_BEHIND_DEFAULT = 3
+function clampLeaderboardRows(value: unknown, fallback: number): number {
+  const n = Math.round(Number(value))
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(LEADERBOARD_ROWS_MAX, Math.max(LEADERBOARD_ROWS_MIN, n))
+}
+// 读：**优先真实实例**（item，applyWidgetProp 写的就是它），没选中真实实例时退回预览对象
+const leaderboardAhead = computed(() =>
+  clampLeaderboardRows(
+    item.value?.props?.aheadRows ?? previewItem.value?.props?.aheadRows,
+    LEADERBOARD_AHEAD_DEFAULT,
+  ),
+)
+const leaderboardBehind = computed(() =>
+  clampLeaderboardRows(
+    item.value?.props?.behindRows ?? previewItem.value?.props?.behindRows,
+    LEADERBOARD_BEHIND_DEFAULT,
+  ),
+)
+const onLeaderboardAhead = (raw: unknown) =>
+  applyWidgetProp('aheadRows', clampLeaderboardRows(raw, LEADERBOARD_AHEAD_DEFAULT))
+const onLeaderboardBehind = (raw: unknown) =>
+  applyWidgetProp('behindRows', clampLeaderboardRows(raw, LEADERBOARD_BEHIND_DEFAULT))
+
 const deltaModes = ['lap', 'sector']
 const deltaMode = computed<string>({
   get: () => ((previewItem.value.props as { deltaMode?: string } | undefined)?.deltaMode === 'sector' ? 'sector' : 'lap'),
@@ -517,7 +545,36 @@ onBeforeUnmount(() => {
               </div>
 
               <!-- 「Delta 条」：显示数据（整圈 / Sector） -->
-              <div
+              <!-- 排行榜：展示靠前 / 前后排名的行数（1~5）→ 与上面的「缩放」等设置行同构，滑杆左边缘对齐 -->
+              <div v-if="previewItem.widget === 'leaderboard'" class="flex flex-row items-center gap-6">
+                <div class="flex flex-row items-center gap-3">
+                  <div class="w-28 shrink-0 opacity-80">{{ $t('settings.leaderboardAhead') }}</div>
+                  <mdui-slider
+                    class="w-20"
+                    :value="leaderboardAhead"
+                    :min="1"
+                    :step="1"
+                    :max="5"
+                    @input="onLeaderboardAhead($event.target.value)"
+                    nolabel
+                  ></mdui-slider>
+                  <span class="w-5 text-center font-bold">{{ leaderboardAhead }}</span>
+                </div>
+                <div class="flex flex-row items-center gap-3">
+                  <div class="w-28 shrink-0 opacity-80">{{ $t('settings.leaderboardBehind') }}</div>
+                  <mdui-slider
+                    class="w-20"
+                    :value="leaderboardBehind"
+                    :min="1"
+                    :step="1"
+                    :max="5"
+                    @input="onLeaderboardBehind($event.target.value)"
+                    nolabel
+                  ></mdui-slider>
+                  <span class="w-5 text-center font-bold">{{ leaderboardBehind }}</span>
+                </div>
+              </div>
+                <div
                 v-if="previewItem.widget === 'deltaBar'"
                 class="flex flex-row items-center gap-3"
               >

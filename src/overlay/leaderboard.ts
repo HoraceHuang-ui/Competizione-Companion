@@ -40,30 +40,54 @@ export interface LeaderboardRow {
 }
 
 /** 用户窗口的行数（前后各两名 = 5） */
+/** 默认「展示靠前排名」：显示服务器最靠前的第 1~N 名（默认 2） */
+export const DEFAULT_AHEAD_ROWS = 2
+/** 默认「展示前后排名」：显示我前后各 N 名（±N，默认 3） */
+export const DEFAULT_BEHIND_ROWS = 3
+/** 两个设置的取值范围（组件设置页的 slider 也是 1~5） */
+export const ROWS_MIN = 1
+export const ROWS_MAX = 5
+
+export interface RowWindowOptions {
+  /** 「展示靠前排名」：服务器最靠前的第 1~N 名（1~5，默认 2） */
+  top?: number
+  /** 「展示前后排名」：我前后各 N 名（±N，1~5，默认 3） */
+  span?: number
+}
+
+function clampRows(value: unknown, fallback: number): number {
+  const n = Math.round(Number(value))
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(ROWS_MAX, Math.max(ROWS_MIN, n))
+}
+
+// 旧的固定窗口常量保留（仅作向后兼容，不再参与窗口计算）
 export const WINDOW_SIZE = 5
 
-export function selectLeaderboardRows<T extends RowLike>(rows: T[]): T[] {
+export function selectLeaderboardRows<T extends RowLike>(rows: T[], opts: RowWindowOptions = {}): T[] {
   if (rows.length === 0) return []
   const sorted = [...rows].sort((a, b) => a.position - b.position)
   const leader = sorted[0]
   const hasMe = sorted.some(r => r.isMe)
+  const top = clampRows(opts.top, DEFAULT_AHEAD_ROWS)
+  const span = clampRows(opts.span, DEFAULT_BEHIND_ROWS)
+  /** 头部固定展示的最靠前若干名 */
+  const head = sorted.slice(0, top)
 
   // 认不到本人 → 只显示最前面的（含第一名）
-  if (!hasMe) return sorted.slice(0, Math.max(1, WINDOW_SIZE))
+  if (!hasMe) return sorted.slice(0, Math.max(1, top + span * 2 + 1))
 
   const meIndex = sorted.findIndex(r => r.isMe) // 0 基
   const n = sorted.length
   // 先取"用户 ±2"的窗口，再**截断**到榜单范围内（不平移 —— 上面不够时窗口会自然含进第一名，
   // 那时就只有 5 行；下面不够时才靠"补位"补出第 6 行，例如用户最后一名 → 第一名 + 前 4 名 + 用户）
-  const half = Math.floor(WINDOW_SIZE / 2)
-  let start = Math.max(0, meIndex - half)
-  let end = Math.min(n - 1, meIndex + half)
-  // 上面被截断（用户很靠前）→ 往下补足到 WINDOW_SIZE 行
-  if (end - start + 1 < WINDOW_SIZE) end = Math.min(n - 1, start + WINDOW_SIZE - 1)
-  // 下面被截断（用户很靠后）→ 往上补足
-  if (end - start + 1 < WINDOW_SIZE) start = Math.max(0, end - WINDOW_SIZE + 1)
-  const window = sorted.slice(start, end + 1)
-  // 第一名固定置顶；若窗口里已经含第一名就不重复
-  const rest = window.filter(r => r !== leader)
-  return [leader, ...rest]
+
+  /** 我这附近 ±span 名 */
+  const lo = Math.max(0, meIndex - span)
+  const hi = Math.min(n - 1, meIndex + span)
+  const nearby = sorted.slice(lo, hi + 1)
+
+  /** 并集去重（同一行对象引用一致，Set 可直接按引用去重），再按名次排序 */
+  const merged = new Set<T>([...head, ...nearby])
+  return [...merged].sort((a, b) => a.position - b.position)
 }

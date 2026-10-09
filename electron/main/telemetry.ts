@@ -1,4 +1,6 @@
 import { app, BrowserWindow } from 'electron'
+import os from 'node:os'
+import { getPitAssist } from './pit-assist'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
@@ -165,6 +167,10 @@ export interface TelemetrySnapshot {
   sessionTotalMs: number | null
   /** 我所在地点（广播 CAR_LOCATION：1=Track 2=Pitlane 3=PitEntry 4=PitExit）—— 用来排除进站圈 */
   carLocation: number | null
+  /** 遥测窗流畅度倍率（0.3~1.0） */
+  smoothness: number
+  /** 停车辅助：车位/朝向/距离（主进程 pit-assist 模块） */
+  pitAssist: ReturnType<typeof getPitAssist>
   /** 我进行中那一圈是否已无效（广播实时信号） */
   currentLapInvalid: boolean | null
   /** 排行榜（每辆车一行，见 acc-broadcast.ts 的 LeaderboardRow） */
@@ -236,7 +242,59 @@ let childStartedAt = 0
 
 // ---------- 广播 ----------
 
+/**
+ * 遥测窗流畅度倍率（用户设置项）：0.3 ~ 1.0，默认 0.5。
+ *   · 读取：读取器轮询 60Hz × 倍率（通过环境变量 CC_READER_INTERVAL_MS 传给 exe）
+ *   · 推送：30Hz × 倍率（在 publish 里抽帧，渲染自然跟着这个频率更新）
+ * 1.0x = 改造前的全部频率。
+ */
+export const SMOOTHNESS_MIN = 0.3
+export const SMOOTHNESS_MAX = 1.0
+export const SMOOTHNESS_DEFAULT = 0.5
+let smoothness = SMOOTHNESS_DEFAULT
+let lastPushAt = 0
+
+export function getOverlaySmoothness(): number {
+  return smoothness
+}
+
+/** 读取器的轮询间隔（ms）：1.0x → 16ms，0.5x → 32ms，0.3x → 53ms */
+function readerIntervalMs(): number {
+  return Math.max(8, Math.round(16 / smoothness))
+}
+
+export function setOverlaySmoothness(value: number): number {
+  const raw = Number(value)
+  const next = Math.max(
+    SMOOTHNESS_MIN,
+    Math.min(SMOOTHNESS_MAX, Number.isFinite(raw) && raw > 0 ? raw : SMOOTHNESS_DEFAULT),
+  )
+  if (next === smoothness) return smoothness
+  smoothness = next
+  console.log(
+    `[telemetry] 遥测窗流畅度 = ${next}x（读取 ${Math.round(60 * next)}Hz / 推送 ${Math.round(30 * next)}Hz）`,
+  )
+  // 读取器的间隔是启动参数 → 重启一次让它按新间隔轮询
+  if (active) {
+    if (restartTimer) {
+      clearTimeout(restartTimer)
+      restartTimer = null
+    }
+    if (child) {
+      child.removeAllListeners('exit')
+      child.kill()
+      child = null
+    }
+    restartTimer = setTimeout(startReader, 200)
+  }
+  return smoothness
+}
+
 function publish(snapshot: TelemetrySnapshot) {
+  // 流畅度倍率：推送抽帧（读取频率由读取器自己的轮询间隔决定）
+  const now = Date.now()
+  if (now - lastPushAt < Math.round(1000 / (30 * smoothness))) return
+  lastPushAt = now
   const windows = getWindows().filter(win => !win.isDestroyed())
   if (!windows.length) return
 
@@ -330,6 +388,9 @@ function handleReaderLine(line: string) {
     nullableInt(parsed.numCars),
   )
   const snapshot: TelemetrySnapshot = {
+    /** 遥测窗流畅度倍率（渲染侧据此限制 rAF 频率） */
+    smoothness,
+    pitAssist: getPitAssist(),
     active: true,
     gas: Number(parsed.gas) || 0,
     brake: Number(parsed.brake) || 0,
@@ -461,7 +522,23 @@ function startReader() {
   }
 
   childStartedAt = Date.now()
-  const proc = spawn(exe, [], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  const proc = spawn(exe, [], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      // 遥测窗流畅度 → 读取器轮询间隔（读取器读这个环境变量，见 acc-shm-reader.cs）
+      env: { ...process.env, CC_READER_INTERVAL_MS: String(readerIntervalMs()) },
+    })
+
+    // 读取器也降到「低于正常」（用户要求）：它只是轮询共享内存，不该跟游戏抢 CPU 调度。
+    // 失败只打日志（权限/进程已退出都忽略），绝不影响数据读取。
+    try {
+      if (proc.pid) {
+        os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
+        console.log('[telemetry] 读取器已设为「低于正常」 priority pid=' + proc.pid)
+      }
+    } catch (e) {
+      console.warn('[telemetry] 读取器优先级设置失败（已忽略）:', e)
+    }
   child = proc
 
   const rl = readline.createInterface({ input: proc.stdout! })
@@ -634,6 +711,7 @@ function readSim(dt: number): TelemetrySnapshot {
     penalty: 0,
     penaltyTime: 0,
     pitLimiterOn: 0,
+    smoothness,
     trackGripStatus: gripCycle[Math.floor(simT / 7) % gripCycle.length],
     // 模拟时间加速推进，方便HH:MM 变化
     timeOfDay: 13 * 3600 + simT * 37,

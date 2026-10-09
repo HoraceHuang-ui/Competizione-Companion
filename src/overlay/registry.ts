@@ -11,6 +11,7 @@ import BaseOverlayLeaderboard from '@/components/overlay/BaseOverlayLeaderboard.
 import BaseOverlayPenalty from '@/components/overlay/BaseOverlayPenalty.vue'
 import BaseOverlayRpm from '@/components/overlay/BaseOverlayRpm.vue'
 import BaseOverlayDeltaBar from '@/components/overlay/BaseOverlayDeltaBar.vue'
+import BaseOverlayPitAssist from '@/components/overlay/BaseOverlayPitAssist.vue'
 import BaseOverlayTest from '@/components/overlay/BaseOverlayTest.vue'
 
 // 遥测窗注册表。
@@ -105,6 +106,13 @@ export const OVERLAY_WIDGETS: OverlayWidgetDef[] = [
     // 400×20 的长条（20:1）+ 下方数值胶囊；左右各留 34px 给满槽时溢出的胶囊
     defaultSize: { width: 468, height: 48 },
     component: BaseOverlayDeltaBar,
+  },
+  {
+    id: 'pitAssist',
+    nameKey: 'overlay.widgetPitAssist',
+    // 方形俯视图（车固定朝上 + 车位框）；维修区外整块不渲染
+    defaultSize: { width: 200, height: 200 },
+    component: BaseOverlayPitAssist,
   },
   {
     id: 'penalty',

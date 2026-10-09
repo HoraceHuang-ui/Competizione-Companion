@@ -571,7 +571,48 @@ async function createWindow() {
 }
 
 
+/**
+ * 把**本应用**所有进程的优先级降到「低于正常」（Normal → Below Normal，用户要求）。
+ * 目的：和游戏抢 CPU/GPU 时让游戏优先。Windows 下 os.setPriority 映射到 SetPriorityClass。
+ *   · 只影响本应用，不动游戏进程
+ *   · 用 app.getAppMetrics() 覆盖渲染进程 / GPU / utility（覆盖层窗口的渲染进程也在内）
+ *   · 定时复查：覆盖层窗口的渲染进程是后建的，需要补设
+ *   · 任何失败都只打日志，绝不影响运行
+ */
+const LOWER_PRIORITY_MS = 5_000
+function lowerProcessPriority(reason: string) {
+  try {
+    // ⚠️ 主进程 tsconfig 的 target 不支持 Set 迭代，所以用数组 + indexOf 去重
+    const pids: number[] = [process.pid]
+    for (const m of app.getAppMetrics()) {
+      if (pids.indexOf(m.pid) < 0) pids.push(m.pid)
+    }
+    let ok = 0
+    for (const pid of pids) {
+      try {
+        if (os.getPriority(pid) !== os.constants.priority.PRIORITY_BELOW_NORMAL) {
+          os.setPriority(pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
+        }
+        ok++
+      } catch {
+        // 进程可能已退出 → 忽略
+      }
+    }
+    console.log(`[priority] 已把 ${ok} 个进程设为「低于正常」（${reason}）`)
+  } catch (e) {
+    console.warn('[priority] 设置进程优先级失败（已忽略）:', e)
+  }
+}
+
 app.whenReady().then(createWindow)
+
+// 启动即降到「低于正常」，并每 5s 复查（覆盖层窗口的渲染进程是后建的）
+app.whenReady().then(() => {
+  lowerProcessPriority('启动')
+  const timer = setInterval(() => lowerProcessPriority('定时复查'), LOWER_PRIORITY_MS)
+  // 别让这个定时器把主进程拴住
+  ;(timer as unknown as { unref?: () => void }).unref?.()
+})
 
 
 

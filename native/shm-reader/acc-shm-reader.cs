@@ -82,7 +82,33 @@ internal static class AccShmReader
     /// <summary>扫可读字符串时每个候选读的字节数（35 个 UTF-16 字符，够覆盖 wchar[33]）</summary>
     private const int ProbeStringWindow = 70;
 
-    private const int PollMs = 16;            // ~60Hz 轮询，用 packetId 判新
+    private static readonly int PollMs = ReadIntervalMs();            // ~60Hz 轮询，用 packetId 判新
+
+    /// <summary>
+    /// 轮询间隔（毫秒）。默认 16ms ≈ 60Hz，即应用里「遥测窗流畅度 = 1.0x」。
+    /// 主进程通过环境变量 CC_READER_INTERVAL_MS 传入（0.5x → 32ms、0.3x → 53ms）；
+    /// 用环境变量而不是命令行参数，就不必动 Main 和参数解析。
+    /// </summary>
+    private static int ReadIntervalMs()
+    {
+        try
+        {
+            string raw = Environment.GetEnvironmentVariable("CC_READER_INTERVAL_MS");
+            int ms;
+            if (raw != null && int.TryParse(raw, out ms) && ms >= 8 && ms <= 500)
+            {
+                Console.Error.WriteLine("[reader] poll interval = " + ms + "ms (from CC_READER_INTERVAL_MS)");
+                return ms;
+            }
+        }
+        catch
+        {
+            // 忽略：回落到默认值
+        }
+        Console.Error.WriteLine("[reader] poll interval = 16ms (default)");
+        return 16;
+    }
+
     private const int RetryMs = 500;          // 打不开时的重试间隔
     private const int InactiveEveryMs = 1000; // 无数据时的保活输出间隔
 

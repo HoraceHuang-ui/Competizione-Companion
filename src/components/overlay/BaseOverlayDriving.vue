@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { onTelemetrySample, useTelemetry } from '@/overlay/telemetry'
@@ -76,6 +76,30 @@ const gasColor = (tc: number) => mixRgb(GAS_RGB, GAS_TC_RGB, quantize(tc))
 const brakeColor = (abs: number) => mixRgb(BRAKE_RGB, BRAKE_ABS_RGB, quantize(abs))
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+
+/**
+ * 转速为 0 → 图表区正中闪烁 "ENGINE OFF"（红底白字加粗圆角矩形）。
+ * 闪烁周期 0.5s（半周期 500ms 切换显隐）；只有收到过数据（active）才判定，避免停更时误报。
+ */
+const ENGINE_OFF_BLINK_MS = 500
+const engineOff = computed(() => tm.active && Math.round(tm.rpms) === 0)
+const engineBadgeOn = ref(false)
+let engineTimer: number | undefined
+watch(
+  engineOff,
+  on => {
+    if (engineTimer != null) {
+      window.clearInterval(engineTimer)
+      engineTimer = undefined
+    }
+    engineBadgeOn.value = on
+    if (!on) return
+    engineTimer = window.setInterval(() => {
+      engineBadgeOn.value = !engineBadgeOn.value
+    }, ENGINE_OFF_BLINK_MS)
+  },
+  { immediate: true },
+)
 /** 只保留 6 秒窗口内的样本；右边缘用"最后一个样本的时间"，所以停更时画面自动冻结 */
 const samples: ChartSample[] = []
 let rafId = 0
@@ -205,6 +229,10 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (engineTimer != null) {
+    window.clearInterval(engineTimer)
+    engineTimer = undefined
+  }
   unsubSample?.()
   if (rafId) window.cancelAnimationFrame(rafId)
 })
@@ -268,7 +296,11 @@ const gearText = computed(() => {
   <BaseOverlayTemplate v-bind="$attrs" :item="item">
     <div class="driving">
       <!-- 左：油门（绿，TC 介入转黄）/ 刹车（红，ABS 介入转蓝）随实时时间滚动的曲线 -->
-      <canvas ref="canvasRef" class="chart"></canvas>
+      <div class="chart-box">
+        <canvas ref="canvasRef" class="chart"></canvas>
+        <!-- 转速为 0：图表区正中闪烁 ENGINE OFF -->
+        <div v-if="engineOff && engineBadgeOn" class="engine-off">ENGINE OFF</div>
+      </div>
 
       <!-- 刹车开度槽（ABS 介入时按比例由红转蓝；刻度数字已去掉，曲线里的 50% 参考线保留） -->
       <div class="slot">
@@ -319,6 +351,33 @@ const gearText = computed(() => {
   color: #fff;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+}
+
+/* 图表区容器：给 ENGINE OFF 角标提供定位基准（保持原来由 canvas 承担的 flex 占位职责） */
+.chart-box {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+/* ENGINE OFF 角标：红底白字加粗圆角矩形，居中于图表区 */
+.engine-off {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.55);
+  pointer-events: none;
 }
 
 .chart {

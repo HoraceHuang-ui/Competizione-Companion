@@ -4,7 +4,13 @@ import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { useTelemetry } from '@/overlay/telemetry'
 import { formatLapShort } from '@/overlay/lapFormat'
-import { selectLeaderboardRows } from '@/overlay/leaderboard'
+import {
+  DEFAULT_AHEAD_ROWS,
+  DEFAULT_BEHIND_ROWS,
+  ROWS_MAX,
+  ROWS_MIN,
+  selectLeaderboardRows,
+} from '@/overlay/leaderboard'
 import carData from '@/utils/carData'
 
 // ---------------------------------------------------------------------------
@@ -40,7 +46,36 @@ function logoOf(carId: number): string | null {
   return mfr ? logoUrlByManufacturer.get(mfr.toLowerCase()) ?? null : null
 }
 
-const rows = computed(() => (hasData.value ? selectLeaderboardRows(tm.leaderboard ?? []) : []))
+/** 展示行数（组件设置页可调 1~5）：靠前 = 服务器最靠前的第 1~N 名；前后 = 我前后各 N 名 */
+const aheadRows = computed(() => clampRows(props.item.props?.aheadRows, DEFAULT_AHEAD_ROWS))
+const behindRows = computed(() => clampRows(props.item.props?.behindRows, DEFAULT_BEHIND_ROWS))
+function clampRows(value: unknown, fallback: number): number {
+  const n = Math.round(Number(value))
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(ROWS_MAX, Math.max(ROWS_MIN, n))
+}
+/** 诊断：把组件**真正读到**的设置打出来（排查设置页写入与组件读取不一致） */
+const LEADERBOARD_DIAG_MS = 800
+let lastDiagAt = 0
+watch(
+  () => [aheadRows.value, behindRows.value, props.item.props] as const,
+  () => {
+    const now = Date.now()
+    if (now - lastDiagAt < LEADERBOARD_DIAG_MS) return
+    lastDiagAt = now
+    const list = tm.leaderboard ?? []
+    const meIndex = list.findIndex(r => r.isMe)
+    console.log('[leaderboard] ahead=' + aheadRows.value + ' behind=' + behindRows.value +
+      ' meIndex=' + meIndex + ' total=' + list.length + ' rows=' + rows.value.length,
+      ' rawProps=' + JSON.stringify(props.item.props ?? {}))
+  },
+)
+
+const rows = computed(() =>
+  hasData.value
+    ? selectLeaderboardRows(tm.leaderboard ?? [], { top: aheadRows.value, span: behindRows.value })
+    : [],
+)
 
 /**
  * 该车手是否在维修区。主进程 `getLeaderboard()` 每行都会给 `inPit`（广播 carLocation ≥ 2），
@@ -115,6 +150,17 @@ onMounted(() => {
   requestAnimationFrame(() => fitToContent('snap'))
   if (document.fonts?.ready) document.fonts.ready.then(() => fitToContent('snap'))
 })
+/**
+ * 行数 / 结构变化 → 精确贴合内容（**可增可减**）。
+ * 用户要的是"显示车辆数变少时组件也要缩小"，所以这里不能用 grow。
+ * ⚠️ 手动缩放走的是 item.scale（基座控制条），不是 baseWidth/baseHeight，所以精确贴合并不会跟手动缩放打架。
+ */
+watch(
+  () => rows.value.map(r => `${r.position}|${r.driverName}|${r.raceNumber}`).join('~'),
+  () => fitToContent('snap'),
+  { flush: 'post' },
+)
+
 watch(
   () => rows.value.map(r => `${r.position}|${r.raceNumber}|${r.driverName}|${r.gapMs}|${r.bestLapMs}`).join(','),
   () => fitToContent('grow'),

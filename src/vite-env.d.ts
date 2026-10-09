@@ -138,6 +138,8 @@ interface Window {
     setEnabled: (enabled: boolean) => Promise<any>
     /** 游戏暂停 / 无数据时是否隐藏全部遥测窗（默认开启） */
     setHideWhenPaused: (hide: boolean) => Promise<any>
+    /** 遥测窗流畅度（0.3~1.0）：同时缩放读取/推送/rAF 频率 */
+    setSmoothness: (value: number) => Promise<{ smoothness: number }>
     setAllLocked: (locked: boolean) => Promise<any>
     clear: () => Promise<any>
     /** 拖动 / 缩放期间告知主进程保持可交互（false = 该覆盖层窗口完全穿透） */

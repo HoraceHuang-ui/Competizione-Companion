@@ -229,6 +229,11 @@ contextBridge.exposeInMainWorld('overlay', {
   setHideWhenPaused: (hide: boolean) => {
     return ipcRenderer.invoke('overlay:setHideWhenPaused', hide)
   },
+
+  /** 遥测窗流畅度（0.3~1.0）：越高采样/更新越快，可能影响游戏帧率 */
+  setSmoothness: (value: number) => {
+    return ipcRenderer.invoke('overlay:setSmoothness', value)
+  },
   setAllLocked: (locked: boolean) => {
     return ipcRenderer.invoke('overlay:setAllLocked', locked)
   },

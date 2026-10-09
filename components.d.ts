@@ -16,6 +16,7 @@ declare module 'vue' {
     BaseOverlayFuel: typeof import('./src/components/overlay/BaseOverlayFuel.vue')['default']
     BaseOverlayLeaderboard: typeof import('./src/components/overlay/BaseOverlayLeaderboard.vue')['default']
     BaseOverlayPenalty: typeof import('./src/components/overlay/BaseOverlayPenalty.vue')['default']
+    BaseOverlayPitAssist: typeof import('./src/components/overlay/BaseOverlayPitAssist.vue')['default']
     BaseOverlayRanking: typeof import('./src/components/overlay/BaseOverlayRanking.vue')['default']
     BaseOverlayRpm: typeof import('./src/components/overlay/BaseOverlayRpm.vue')['default']
     BaseOverlaySession: typeof import('./src/components/overlay/BaseOverlaySession.vue')['default']

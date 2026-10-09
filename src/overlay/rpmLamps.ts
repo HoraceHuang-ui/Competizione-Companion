@@ -18,11 +18,11 @@ export const RPM_LAMP_STEP = 200
 export const RPM_LAMP_BASE_OFFSET = 1500
 /**
  * 各对点亮的"红线以下偏移"（下标 0 = 最外侧一对，下标 6 = 最中间的一对）。
- * 用显式表而不是等差公式：用户要求**其他每对 200rpm、最中间那对只 100rpm**，
- * 这样最中间那对 = 红线 − 400（不是等差外推的 −300）。
- * ⚠️ 若以后要"最中间正好在红线−100"，把最后一项改成 100 即可（届时前 6 对的间距需要另定）。
+ * 用显式表而不是等差公式：用户要求"最后一个黄灯对 +200rpm 亮红灯"，
+ * 即红灯对 = 红线 − 100（黄灯对 −300 再加 200）—— 到这时 14 盏全亮，但仍是绿/黄/红。
+ * ⚠️ 全亮之后**再往前 100rpm**（即到红线）才整组变蓝闪烁，见 RPM_BLINK_OFFSET。
  */
-export const RPM_PAIR_OFFSETS = [1500, 1300, 1100, 900, 700, 500, 400] as const
+export const RPM_PAIR_OFFSETS = [1300, 1100, 900, 700, 500, 300, 100] as const
 /** 默认红线 */
 export const DEFAULT_REDLINE = 8000
 /**
@@ -69,8 +69,13 @@ export function litCount(rpm: number, redline: number): number {
 }
 
 /** 是否已到红线（此时全部变蓝并闪烁） */
+/** 闪烁点 = 红线本身（达到红线转速才整组变蓝闪烁） */
+export const RPM_BLINK_OFFSET = 0
+
 export function atRedline(rpm: number, redline: number): boolean {
-  return Number.isFinite(rpm) && Number.isFinite(redline) && redline > 0 && rpm >= redline
+  if (!Number.isFinite(rpm) || !Number.isFinite(redline) || redline <= 0) return false
+  // 红灯对亮起后再 +100rpm 就进入闪烁（= 红线 − RPM_BLINK_OFFSET）
+  return rpm >= redline - RPM_BLINK_OFFSET
 }
 
 /**

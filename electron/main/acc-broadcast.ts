@@ -19,6 +19,7 @@
  * 注册失败（密码不匹配 / 游戏没开广播）时周期性重试，游戏重启后自动接上。
  */
 import dgram from 'node:dgram'
+import { onPitAssistCarUpdate, setPitAssistPlayerId } from './pit-assist'
 import { ensureBroadcastConfig, type BroadcastConfigResult } from './acc-broadcast-config'
 import {
   GAP_SEGMENTS,
@@ -139,6 +140,10 @@ export interface BroadcastCarUpdate {
   kmh: number
   /** 车所在地点（SDK `CAR_LOCATION`：0=Unknown 1=Track 2=Pitlane 3=PitEntry 4=PitExit） */
   carLocation: number
+  /** 世界坐标（米，赛道局部基准）+ 车头朝向（弧度）。偏移由已知尾部反推：@7 / @11 / @15 */
+  worldPosX: number
+  worldPosY: number
+  yaw: number
   /** 沿赛道的归一化位置（0..1）与 0..65535 的整数版本 —— 排行榜算秒差用 */
   trackPosition: number
   splinePosition: number
@@ -659,10 +664,21 @@ export function parseRealtimeCarUpdate(buf: Buffer): BroadcastCarUpdate | null {
     const lapInfo = parseCarUpdateLaps(buf)
     const splinePosition = buf.length >= 32 ? buf.readFloatLE(28) : 0
     const trackPosition = buf.length >= 28 ? buf.readUInt16LE(26) : 0
+    // 世界坐标 + 朝向：三个 float 紧贴在 carLocation(@19) 之前 → 7 / 11 / 15（尾部偏移已实测确认）
+    // 档位：SDK 布局 carIndex(u16)@0 / driverIndex(u16)@2 / driverCount(u8)@4 / gear(u8)@5
+    const gear = buf.length >= 6 ? buf.readUInt8(5) : 0
+    const worldPosX = buf.length >= 19 ? buf.readFloatLE(7) : 0
+    const worldPosY = buf.length >= 19 ? buf.readFloatLE(11) : 0
+    const yaw = buf.length >= 19 ? buf.readFloatLE(15) : 0
+    // 停车辅助（只关心我自己那行；模块内部会按 playerCarID 过滤）
+    onPitAssistCarUpdate({ carIndex, carLocation, kmh, gear, worldPosX, worldPosY, yaw })
     return {
       carIndex,
       driverIndex,
       position,
+      worldPosX,
+      worldPosY,
+      yaw,
       cupPosition,
       laps,
       kmh,
@@ -1594,6 +1610,8 @@ export function stopBroadcast(): void {
  * 找不到我的实时行 / 结构解析不出来时返回 null（界面不要据此闪红）。
  */
 export function getMyCurrentLapInvalid(localCarEntryId?: number | null): boolean | null {
+  // 停车辅助需要知道"哪一行是我"（共享内存 playerCarID，与广播 carIndex 同域）
+  setPitAssistPlayerId(localCarEntryId ?? null)
   const now = Date.now()
   const isMe = (id: number) =>
     (localCarEntryId != null && id === localCarEntryId) ||

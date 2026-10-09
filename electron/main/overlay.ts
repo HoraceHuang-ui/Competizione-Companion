@@ -1,4 +1,5 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron'
+import { setOverlaySmoothness } from './telemetry'
 import path from 'node:path'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
@@ -478,6 +479,8 @@ function stopCursorPoll() {
   }
 }
 
+
+
 function updateWindowBounds(entry: OverlayEntry) {
   const display = findDisplay(entry.displayId)
   if (!display || entry.win.isDestroyed()) return
@@ -521,8 +524,8 @@ function createOverlayWindow(displayId: number) {
     roundedCorners: false,
     webPreferences: {
       preload: hostOptions.preload,
-      // 组件里有计时器 / 动画，别让 Chromium 在失焦时降频
-      backgroundThrottling: false,
+      // 不设 backgroundThrottling:false —— 覆盖层窗口一直可见且置顶，不会被判为 occluded；
+      // 真不可见时（暂停销毁窗口那套）让它正常降频更省资源。
     },
   })
 
@@ -812,6 +815,11 @@ function registerIpc() {
     state.enabled = enabled !== false
     broadcast()
     return mainPayload()
+  })
+
+  // 遥测窗流畅度（0.3~1.0）：同时缩放读取/推送频率。返回 { smoothness } 供面板回显。
+  ipcMain.handle('overlay:setSmoothness', (_event, value: number) => {
+    return { smoothness: setOverlaySmoothness(value) }
   })
 
   ipcMain.handle('overlay:setHideWhenPaused', (_event, hide: boolean) => {

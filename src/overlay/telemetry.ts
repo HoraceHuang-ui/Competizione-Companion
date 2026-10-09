@@ -139,6 +139,19 @@ export interface TelemetryState {
   sessionTotalMs: number | null
   /** 我所在地点（广播 CAR_LOCATION） */
   carLocation: number | null
+  /** 遥测窗流畅度倍率（0.3~1.0） */
+  smoothness: number
+  /** 停车辅助（主进程算好，渲染侧只负责画） */
+  pitAssist: {
+    box: { x: number; y: number } | null
+    dir: { x: number; y: number } | null
+    heading: { x: number; y: number } | null
+    distanceM: number | null
+    source: 'opening' | 'late' | null
+    at: number | null
+    windowOpen: boolean
+    last: { carLocation: number; kmh: number; x: number; y: number; yaw: number } | null
+  }
   /** 我进行中那一圈是否已无效（广播实时信号） */
   currentLapInvalid: boolean | null
   /** 排行榜（每辆车一行；见 electron/main/acc-broadcast.ts 的 LeaderboardRow） */
@@ -233,6 +246,8 @@ const state = reactive<TelemetryState>({
   sessionTimeMs: null,
   sessionTotalMs: null,
   carLocation: null,
+  smoothness: 0.5,
+  pitAssist: { box: null, dir: null, heading: null, distanceM: null, source: null, at: null, windowOpen: true, last: null },
   currentLapInvalid: null,
   leaderboard: [],
   carModel: null,
@@ -243,6 +258,8 @@ const state = reactive<TelemetryState>({
   cupCarCount: null,
   totalCarCount: null,
 })
+
+import { setRafFactor } from './raf'
 
 const sampleListeners = new Set<(snapshot: TelemetryState) => void>()
 let started = false
@@ -256,7 +273,8 @@ function ensureStarted() {
     // 快照也挡掉，万一有旧版本/异常路径推来空值，也不会把组件打回占位符。
     if (snapshot.active === false) return
     Object.assign(state, snapshot)
-    for (const listener of sampleListeners) listener(state)
+    setRafFactor((snapshot as { smoothness?: number }).smoothness ?? 0.5)
+  for (const listener of sampleListeners) listener(state)
   })
 }
 
@@ -289,6 +307,17 @@ export function onTelemetrySample(fn: (snapshot: TelemetryState) => void) {
 
 export const TELEMETRY_PREVIEW: Readonly<TelemetryState> = {
   active: true,
+  // 停车辅助预览样例：车位在车头右前方 3.4m（走"视野内"分支，能直接看到俯视图）
+  pitAssist: {
+    box: { x: 3.0, y: 1.6 },
+    dir: { x: 0, y: 1 },
+    heading: { x: 0, y: 1 },
+    distanceM: 3.4,
+    source: 'opening',
+    at: 1,
+    windowOpen: false,
+    last: { carLocation: 2, kmh: 0, x: 0, y: 0, yaw: 0 },
+  },
   gas: 0.62,
   // 预览样例：刹车 65%（行驶状态组件的刹车槽要看得到填充）
   brake: 0.65,
@@ -370,6 +399,7 @@ export const TELEMETRY_PREVIEW: Readonly<TelemetryState> = {
   sessionTimeMs: 620000,
   sessionTotalMs: 1200000,
   carLocation: 1,
+  smoothness: 0.5,
   currentLapInvalid: false,
   // 秒差：正赛现在是**分段跨线**实测（`gapKind: 'segments'`）；段表给不出时为 null → 界面 `--`。
   // `lapsDelta` 有符号：正 = 对方领先我 N 圈（他套我）→ `+N L`；负 = 我领先对方 → `-N L`。

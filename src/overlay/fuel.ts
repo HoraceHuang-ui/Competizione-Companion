@@ -73,6 +73,22 @@ export const LAP_WINDOW = 10
 /** target 油量上限（L）：超过就按 120 显示（用户要求） */
 export const TARGET_MAX_LITERS = 120
 
+/** 普通赛道：超过这个圈速视为**异常圈**（事故/回放/长时间停车），不计入平均圈速 */
+export const NORMAL_MAX_LAP_MS = 4 * 60_000
+/** 超长赛道（纽北）：阈值放宽到 10 分钟（正常一圈就 8 分钟以上） */
+export const LONG_MAX_LAP_MS = 10 * 60_000
+
+/**
+ * 按赛道长度给出"异常圈速"的上界（用户 2026-10 要求：普通赛道 >4min、纽北 >10min 不计入计算）。
+ * ⚠️ 赛道长度未知（广播 TRACK_DATA 还没到）时用**宽松**的 10 分钟：宁可少排除，
+ *    也不要因为"以为是普通赛道"把纽北的 8 分钟圈全丢掉（那会让平均圈速变 null → target 没数）。
+ *   判据与主进程 isLongTrack 一致：>15km 视为超长赛道（纽北 24h ≈25.3km、单圈 ≈20.8km）。
+ */
+export function maxLapMsForTrack(trackMeters: number | null | undefined): number {
+  if (trackMeters == null || !Number.isFinite(trackMeters)) return LONG_MAX_LAP_MS
+  return trackMeters > 15000 ? LONG_MAX_LAP_MS : NORMAL_MAX_LAP_MS
+}
+
 export interface FuelLapState {
   /** 最近的有效圈速（ms，最新的在末尾） */
   lapTimes: number[]
@@ -99,7 +115,13 @@ export function isPitLocation(carLocation: number | null | undefined): boolean {
  */
 export function advanceFuelLaps(
   state: FuelLapState,
-  input: { completedLaps: number | null | undefined; lastLapMs: number | null | undefined; carLocation?: number | null },
+  input: {
+    completedLaps: number | null | undefined
+    lastLapMs: number | null | undefined
+    carLocation?: number | null
+    /** 异常圈速上界（ms）——超过就丢弃；不传按宽松的 10 分钟 */
+    maxLapMs?: number | null
+  },
 ): FuelLapState {
   const laps = input.completedLaps
   if (laps == null || !Number.isFinite(laps)) return state
@@ -116,8 +138,17 @@ export function advanceFuelLaps(
   }
   // 跨线了：把刚完成那一圈记下来（进站圈丢弃）
   const lapMs = input.lastLapMs
+  const maxLapMs =
+    input.maxLapMs != null && Number.isFinite(input.maxLapMs) && input.maxLapMs > 0
+      ? input.maxLapMs
+      : LONG_MAX_LAP_MS
   const valid =
-    lapMs != null && Number.isFinite(lapMs) && lapMs > 0 && lapMs < TIME_SENTINEL && !pitSeen
+    lapMs != null &&
+    Number.isFinite(lapMs) &&
+    lapMs > 0 &&
+    lapMs < TIME_SENTINEL &&
+    lapMs <= maxLapMs && // 异常圈（普通 >4min / 纽北 >10min）不计入
+    !pitSeen
   const lapTimes = valid ? [...state.lapTimes, lapMs].slice(-LAP_WINDOW) : state.lapTimes
   return { lapTimes, lastLaps: laps, pitSeen: isPitLocation(input.carLocation), started: true }
 }

@@ -12,6 +12,7 @@ import {
   formatLaps,
   formatTargetLiters,
   fuelPerLapOf,
+  maxLapMsForTrack,
   targetFuelByTime,
   type FuelLapState,
 } from '@/overlay/fuel'
@@ -70,6 +71,8 @@ const unsubSample = onTelemetrySample(snapshot => {
     completedLaps: snapshot.completedLaps,
     lastLapMs: snapshot.iLastTime,
     carLocation: snapshot.carLocation,
+    // 异常圈速不计入平均（普通赛道 >4min、纽北 >10min；赛道长度未知时用宽松阈值）
+    maxLapMs: maxLapMsForTrack(snapshot.trackMeters),
   })
 })
 onBeforeUnmount(() => unsubSample?.())

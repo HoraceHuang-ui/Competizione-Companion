@@ -31,7 +31,14 @@ const heading = computed(() => pa.value?.heading ?? null)
 const dir = computed(() => pa.value?.dir ?? null)
 
 /** 只在维修区 + 车位已知 + 自身位置已知时显示 */
-const show = computed(() => !!box.value && !!me.value && me.value.carLocation === 2)
+const show = computed(
+  () =>
+    !!box.value &&
+    !!me.value &&
+    me.value.carLocation === 2 &&
+    // 停好车开始驶出后直接隐藏（用户要求：不必等越过出口白线）
+    !(pa.value?.leftBox ?? false),
+)
 
 /** 世界位移（车位相对我） */
 const delta = computed(() => {
@@ -69,33 +76,81 @@ const scale = computed(() => {
   return half / VIEW_RANGE_M
 })
 
+/**
+ * 车位框在**画面里的旋转角**（度）：车位朝向 dir 与车头朝向 heading 的夹角。
+ * ⚠️ dir 与 heading 都来自"位置"（同一套世界坐标），所以夹角可信；
+ *    广播的 yaw 与位置不是同一套约定，不要用（实测差 99°）。
+ * MIRROR 是坐标系手性开关：若进站时看到车位旋转方向反了，把它改成 true。
+ */
+const boxAngleDeg = computed(() => {
+  if (!dir.value || !heading.value) return 0
+  const a = Math.atan2(dir.value.y, dir.value.x) - Math.atan2(heading.value.y, heading.value.x)
+  return ((MIRROR ? -a : a) * 180) / Math.PI
+})
+
 const boxStyle = computed(() => {
   const l = local.value
   if (!l) return { display: 'none' }
-  const cx = 50 + (l.v * scale.value * 100) / (props.item.baseWidth || 1)
-  const cy = 50 - (l.u * scale.value * 100) / (props.item.baseHeight || 1)
+  // 以 pad 中心（= 车的位置）为基准的像素偏移
+  const x = l.v * scale.value
+  const y = -l.u * scale.value
   const w = BOX_WID_M * scale.value
   const h = BOX_LEN_M * scale.value
-  // 车位朝向：相对车头（dir 与 heading 都来自位置，同一套约定，夹角可信）
-  let angle = 0
-  if (dir.value && heading.value) {
-    const a = Math.atan2(dir.value.y, dir.value.x) - Math.atan2(heading.value.y, heading.value.x)
-    angle = ((MIRROR ? -a : a) * 180) / Math.PI
-  }
   return {
-    left: cx + '%',
-    top: cy + '%',
+    left: '50%',
+    top: '50%',
     width: w + 'px',
     height: h + 'px',
-    transform: `translate(-50%, -50%) rotate(${angle.toFixed(1)}deg)`,
+    marginLeft: x + 'px',
+    marginTop: y + 'px',
+    transform: `translate(-50%, -50%) rotate(${boxAngleDeg.value.toFixed(1)}deg)`,
   }
 })
 
-const arrowStyle = computed(() => {
+/**
+ * 车位**左右边界的延长线**：从车位框里独立出来，所以**一进维修区就能看到**（不再受 11m 视野限制）。
+ * 几何：以 pad 中心为原点，车位中心 (v, -u)·scale；车位"右"方向 = CSS rotate 顺时针下的 (cosθ, sinθ)。
+ */
+const edgeLines = computed(() => {
   const l = local.value
-  if (!l) return { display: 'none' }
-  const deg = (Math.atan2(l.v, l.u) * 180) / Math.PI
-  return { transform: `rotate(${(-deg).toFixed(1)}deg)` }
+  // 没有车位位置就没法画（方向还没学出来时**也要画**：退化成"与车头平行"，见下面）
+  if (!l) return []
+  // boxAngleDeg 在 dir 未知时就是 0，即"线与我平行"，正好当兜底
+  const th = (boxAngleDeg.value * Math.PI) / 180
+  /** 线方向（屏幕坐标，y 向下）：竖直元素绕 θ 顺时针旋转后的长轴方向 */
+  const dx = Math.sin(th)
+  const dy = -Math.cos(th)
+  /** 线的"右"方向（用来把两条边界线分开 ±半车宽） */
+  const rx = Math.cos(th)
+  const ry = Math.sin(th)
+  const halfW = (BOX_WID_M / 2) * scale.value
+  const cx = l.v * scale.value
+  const cy = -l.u * scale.value
+  // ⚠️ 必须足够长：这两条是"无限长直线"的一段，短了会整段落在视野外被 .pa-pad 裁掉
+  const len = Math.max(4000, Math.max(props.item.baseWidth || 1, props.item.baseHeight || 1) * 10)
+  const out: Array<{ key: string; x: number; y: number; deg: number; len: number }> = []
+  for (const s of [-1, 1]) {
+    /** 这条边界线上的一点：车位中心 ± 半车宽 */
+    const ax = cx + s * rx * halfW
+    const ay = cy + s * ry * halfW
+    // ⚠️ 把"画出来的那一段"挪到**离我最近的那一点**上（原来是围绕车位中心画的）：
+    //    车位在几百米外时，围绕车位画的那一段会整体落在视野之外 → 看起来就是"线没显示"。
+    const t = ax * dx + ay * dy
+    out.push({ key: s < 0 ? 'left' : 'right', x: ax - t * dx, y: ay - t * dy, deg: (th * 180) / Math.PI, len })
+  }
+  return out
+})
+
+/** 进站时速（跨进维修区入口白线那一刻的瞬时速度，km/h） */
+const entrySpeed = computed(() => pa.value?.pitEntrySpeedKmh ?? null)
+const entrySpeedText = computed(() =>
+  entrySpeed.value == null ? '--' : entrySpeed.value.toFixed(1) + ' km/h',
+)
+/** 用户判据：≤50 绿、>50 红；没记录到用中性灰 */
+const entrySpeedClass = computed(() => {
+  const v = entrySpeed.value
+  if (v == null) return 'is-none'
+  return v <= 50 ? 'is-ok' : 'is-bad'
 })
 </script>
 
@@ -104,16 +159,30 @@ const arrowStyle = computed(() => {
        不在维修区时 :background="show" 让黑底也不画，内容层同时 v-if 掉（同「判罚」组件的做法）。 -->
   <BaseOverlayTemplate v-bind="$attrs" :item="item" :background="show">
     <div v-if="show" class="pa-root">
-      <!-- 车位在视野内：俯视图（车固定朝上，车位按位移 + 旋转画） -->
-      <div v-if="near" class="pa-pad">
+      <!-- 俯视图：**车固定居中朝上**；车位框（含左右边界白色延长线）按 位移+旋转 画 -->
+      <div class="pa-pad">
         <div class="pa-ring"></div>
-        <div class="pa-box" :style="boxStyle"></div>
+        <div v-if="near" class="pa-box" :style="boxStyle"></div>
+        <!-- 车位左右边界的延长线：独立元素，一进维修区就显示 -->
+        <span
+          v-for="line in edgeLines"
+          :key="line.key"
+          class="edge"
+          :style="{
+            left: '50%',
+            top: '50%',
+            marginLeft: line.x + 'px',
+            marginTop: line.y + 'px',
+            height: line.len + 'px',
+            transform: `translate(-50%, -50%) rotate(${line.deg.toFixed(1)}deg)`,
+          }"
+        ></span>
         <div class="pa-car"></div>
       </div>
-      <!-- 车位在视野外：距离 + 指向车位的箭头 -->
-      <div v-else class="pa-far">
-        <div class="pa-arrow" :style="arrowStyle"></div>
+      <!-- 底部：剩余距离 + 进站时速（不加粗；≤50 绿、>50 红） -->
+      <div class="pa-bottom">
         <div class="pa-dist">{{ distText }}</div>
+        <div class="pa-speed" :class="entrySpeedClass">{{ entrySpeedText }}</div>
       </div>
     </div>
   </BaseOverlayTemplate>
@@ -124,14 +193,16 @@ const arrowStyle = computed(() => {
   width: 100%;
   height: 100%;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
   overflow: hidden;
 }
 .pa-pad {
   position: relative;
-  width: min(100%, 100%);
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  /* 延长线会画到视野外，这里裁掉，免得盖到底部文字上 */
+  overflow: hidden;
 }
 /* 5m 参考圈 */
 .pa-ring {
@@ -176,20 +247,41 @@ const arrowStyle = computed(() => {
   border-right: 5px solid transparent;
   border-bottom: 6px solid rgba(59, 130, 246, 0.95);
 }
-.pa-far {
+/* 底部：剩余距离 + 进站时速（这一块贴组件最下方） */
+.pa-bottom {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 1px;
+  padding-bottom: 2px;
 }
-.pa-arrow {
-  width: 0;
-  height: 0;
-  border-left: 11px solid transparent;
-  border-right: 11px solid transparent;
-  border-bottom: 20px solid rgba(250, 204, 21, 0.95);
-  transform-origin: 50% 60%;
+.pa-dist {
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(250, 204, 21, 0.98);
+  font-variant-numeric: tabular-nums;
 }
+/* 进站时速：**不加粗** */
+.pa-speed {
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.pa-speed.is-ok { color: #22c55e; }
+.pa-speed.is-bad { color: #ef4444; }
+.pa-speed.is-none { color: rgba(203, 213, 225, 0.75); }
+
+/* 车位左右边界的延长线（独立元素，不再挂在车位框上） */
+.edge {
+  position: absolute;
+  width: 2px;
+  /* 用户要求：两条边界延长线用**灰色** */
+  background: rgba(203, 213, 225, 0.92);
+  box-shadow: 0 0 6px rgba(203, 213, 225, 0.5);
+  pointer-events: none;
+}
+
 .pa-dist {
   font-size: 24px;
   font-weight: 800;

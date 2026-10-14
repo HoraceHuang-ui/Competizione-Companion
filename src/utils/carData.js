@@ -875,6 +875,47 @@ const data = {
       rideHeightMinRear: 125,
     },
   },
+  // GT2（2026-10 由用户实测的 [car data mark] 日志补全：model 名 + 广播 modelType id）
+  // ⚠️ 调车数据（tirePressureMin / casterFunc / toeMins / wheelRates / steeringRatioMin /
+  //    brakeBiasMin / rideHeightMin*）暂时**没有**：这些是真实车辆参数，不能凭空编，等实测再补。
+  //    当前只登记 id / name / shortName / manufacturer（够排行榜组别标记与厂商 logo 用）。
+  GT2: {
+    audi_r8_lms_gt2: {
+      id: 80,
+      name: 'Audi R8 LMS GT2',
+      shortName: 'R8 LMS GT2',
+      manufacturer: 'audi',
+    },
+    ktm_xbow_gt2: {
+      id: 82,
+      name: 'KTM X-Bow GT2',
+      shortName: 'X-Bow GT2',
+      manufacturer: 'ktm',
+    },
+    maserati_mc20_gt2: {
+      id: 83,
+      name: 'Maserati MC20 GT2',
+      shortName: 'MC20 GT2',
+      manufacturer: 'maserati',
+    },
+    mercedes_amg_gt2: {
+      id: 84,
+      name: 'Mercedes-AMG GT2',
+      shortName: 'AMG GT2',
+      manufacturer: 'amg',
+    },
+    porsche_991_gt2_rs_mr: {
+      id: 85,
+      name: 'Porsche 991 GT2 RS MR',
+      shortName: '991 GT2 RS MR',
+      manufacturer: 'porsche',
+    },
+    porsche_935: {
+      id: 86,
+      name: 'Porsche 935',
+      shortName: '935',
+      manufacturer: 'porsche',
+    },
+  },
 }
-
 export default data

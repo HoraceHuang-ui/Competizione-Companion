@@ -27,6 +27,24 @@
 
 /** 一圈分成多少段（用户定的 30 段） */
 export const GAP_SEGMENTS = 30
+/** 超长赛道（纽北）用的段数 —— 用户指定 120 段（不做比例计算，其它赛道一律 30） */
+export const GAP_SEGMENTS_LONG = 120
+/** 当前生效的段数（由赛道决定，见 setGapSegments） */
+let activeSegments = GAP_SEGMENTS
+
+/** 设置当前生效的段数（切换赛道时由主进程调用；改完记得重置已有段表） */
+export function setGapSegments(segments: number): number {
+  const n = Math.max(4, Math.round(segments))
+  if (n === activeSegments) return activeSegments
+  activeSegments = n
+  console.log('[gap] 段数已改为 ' + n + ' 段/圈')
+  return activeSegments
+}
+
+/** 当前生效的段数 */
+export function getGapSegments(): number {
+  return activeSegments
+}
 
 /**
  * 单帧内"前进"超过这么多圈就算**传送**而不是跨线（8% × Valencia 4005m ≈ 320m / 250ms ≈ 1280km/h）。
@@ -54,7 +72,7 @@ export interface SegTable {
   prevAt: number
 }
 
-export function createSegTable(segments = GAP_SEGMENTS): SegTable {
+export function createSegTable(segments = activeSegments): SegTable {
   return {
     // ⚠️ `new Float64Array(n)` 是**全 0**，必须显式填 NaN：全 0 会被 `Number.isFinite` 当成
     // "已跨过"（0 是个合法时刻），中途加入/刚换圈的车跟别人一比就会算出 −123 万毫秒这种垃圾秒差。

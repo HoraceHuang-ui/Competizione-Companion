@@ -1,12 +1,12 @@
 import { app, BrowserWindow } from 'electron'
 import os from 'node:os'
 import { getPitAssist } from './pit-assist'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess, execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import { PauseDetector } from './pause-detect'
-import { getBroadcastMeta, getLeaderboard, type LeaderboardRow, getMyCurrentLapInvalid } from './acc-broadcast'
+import { getTrackInfo, getBroadcastMeta, getLeaderboard, type LeaderboardRow, getMyCurrentLapInvalid } from './acc-broadcast'
 
 
 // ---------------------------------------------------------------------------
@@ -169,6 +169,10 @@ export interface TelemetrySnapshot {
   carLocation: number | null
   /** 遥测窗流畅度倍率（0.3~1.0） */
   smoothness: number
+  /** 赛道长度（米）—— 用来识别超长圈（纽北 ≈ 20832） */
+  /** 赛道 id（广播 TRACK_DATA；查进站损失表用） */
+  trackId: number | null
+  trackMeters: number | null
   /** 停车辅助：车位/朝向/距离（主进程 pit-assist 模块） */
   pitAssist: ReturnType<typeof getPitAssist>
   /** 我进行中那一圈是否已无效（广播实时信号） */
@@ -217,6 +221,33 @@ let stale = false
 /** 游戏暂停状态；变化时通知宿主（覆盖层据此隐藏/恢复遥测窗） */
 let gamePaused = false
 let setGamePaused: (paused: boolean) => void = () => {}
+/** ACC 是否在运行（宿主据此**无条件**隐藏/恢复遥测窗） */
+let setAccRunning: (running: boolean) => void = () => {}
+
+/**
+ * 覆盖层侧上报：**是否有任何遥测窗被启用**（用户要求）。
+ * 没有任何窗启用时即使游戏在运行也**不监听数据**；至少一个启用且游戏在运行才开始。
+ */
+let overlayItemsActive = true
+
+export function setOverlayItemsActive(active: boolean) {
+  const next = active === true
+  if (next === overlayItemsActive) return
+  overlayItemsActive = next
+  console.log(
+    '[telemetry] 遥测窗' + (next ? '有启用 -> 满足条件时开始监听' : '全部未启用 -> 停止监听数据'),
+  )
+  applyMonitorState()
+}
+
+/** 是否该监听数据：**游戏在运行** 且 **至少有一个遥测窗启用** */
+function applyMonitorState() {
+  if (gameProcPresent && overlayItemsActive) {
+    startReader()
+  } else {
+    stopReader()
+  }
+}
 
 /**
  * 只能由 UDP Broadcasting 提供的会话信息（车号 / 评级 / 组别内名次与车数）。
@@ -250,7 +281,7 @@ let childStartedAt = 0
  */
 export const SMOOTHNESS_MIN = 0.3
 export const SMOOTHNESS_MAX = 1.0
-export const SMOOTHNESS_DEFAULT = 0.5
+export const SMOOTHNESS_DEFAULT = 1.0
 let smoothness = SMOOTHNESS_DEFAULT
 let lastPushAt = 0
 
@@ -390,6 +421,8 @@ function handleReaderLine(line: string) {
   const snapshot: TelemetrySnapshot = {
     /** 遥测窗流畅度倍率（渲染侧据此限制 rAF 频率） */
     smoothness,
+    trackMeters: getTrackInfo()?.trackMeters ?? null,
+    trackId: getTrackInfo()?.trackId ?? null,
     pitAssist: getPitAssist(),
     active: true,
     gas: Number(parsed.gas) || 0,
@@ -511,6 +544,100 @@ function handleReaderLine(line: string) {
   publish(snapshot)
 }
 
+/**
+ * 游戏进程探测（用户要求）：**游戏没运行时就不监测数据**。
+ *   · 游戏不在 → stopReader()（真·不轮询共享内存），并保持每 3s 探测
+ *   · 游戏出现 → startReader()，一切按原有遥测窗逻辑走
+ * 用异步 execFile（不阻塞主进程）；只在"游戏不在"时轮询，游戏在运行时完全不探测。
+ */
+// ⚠️ 进程名以 accConnector.ts 的 isAccRunning() 为准：ACC 的可执行文件是 AC2-Win64-Shipping.exe
+//（曾写成 ac2.exe → tasklist 永远匹配不到，导致"游戏在不在"判断失真）
+const GAME_EXE = 'AC2-Win64-Shipping.exe'
+const GAME_POLL_MS = 3_000
+let gameProcPresent = false
+let gamePollTimer: NodeJS.Timeout | null = null
+let gamePollBusy = false
+/**
+ * 把 ACC 的进程优先级提到"高于标准"（用户要求）。
+ *   · 用 os.setPriority：Windows 上映射到 SetPriorityClass；Above Normal = -7（Node 常量）
+ *   · ⚠️ 不要用 PRIORITY_REALTIME：会饿死系统且需要管理员权限；想更激进就把下面改成 PRIORITY_HIGH
+ *   · ACC 每次进赛道/换场次会自己把优先级改回标准/低于标准，所以这里**每轮探测都重设一次**
+ *   · 任何失败（权限不足等）都只忽略，绝不影响其它功能
+ */
+const GAME_PRIORITY = os.constants.priority.PRIORITY_ABOVE_NORMAL
+const ACC_PID_RE = /AC2-Win64-Shipping\.exe\s+(\d+)/i
+
+function boostGamePriority(stdout: string) {
+  const m = ACC_PID_RE.exec(String(stdout))
+  if (!m) return
+  const pid = Number(m[1])
+  if (!Number.isFinite(pid) || pid <= 0) return
+  try {
+    const cur = os.getPriority(pid)
+    if (cur === GAME_PRIORITY) return // 已是目标档位 → 不重复设（也就不刷日志）
+    os.setPriority(pid, GAME_PRIORITY)
+    console.log('[telemetry] ACC 优先级 ' + cur + ' -> ' + GAME_PRIORITY + ' (Above Normal, pid=' + pid + ')')
+  } catch (e) {
+    console.warn('[telemetry] ACC 优先级提升失败（已忽略）:', e)
+  }
+}
+
+/** 首次探测也要触发动作（否则"不在→不在"会被当成无变化而跳过） */
+let gamePollInit = false
+
+function pollGameProc() {
+  if (gamePollBusy) return
+  gamePollBusy = true
+  execFile(
+    'tasklist',
+    ['/FI', 'IMAGENAME eq ' + GAME_EXE, '/NH'],
+    { windowsHide: true },
+    (err, stdout) => {
+      gamePollBusy = false
+      const present = !err && String(stdout).toLowerCase().includes(GAME_EXE.toLowerCase())
+      // 每轮都试着把 ACC 提到"高于标准"（它自己会改回去，所以要持续重设）
+      if (present) boostGamePriority(String(stdout))
+      const first = !gamePollInit
+      gamePollInit = true
+      // ⚠️ 每次都上报（宿主侧 setAccRunning 自身幂等）：首次探测可能早于 initTelemetry 的回调接线，
+      //    那时候调的是空函数，只有"每次上报"才能保证接线后一定会生效
+      setAccRunning(present)
+      if (!first && present === gameProcPresent) return
+      gameProcPresent = present
+      // 只有"游戏在运行 + 至少一个遥测窗启用"才真正监听数据
+      applyMonitorState()
+      console.log(
+        '[telemetry] 游戏进程 ' + (present ? '已启动 -> 开始监测数据' : '已退出 -> 停止监测并隐藏遥测窗'),
+      )
+      if (present) {
+        // ⚠️ 这里**不要** stopGamePoll()：轮询必须持续（每 3s），否则一旦首次探测撞上"回调还没接线"，
+        //    就再也没机会上报了（踩过）。持续轮询 + setAccRunning 幂等 = 顺序无关、能自愈。
+        // 是否真正开始监听由 applyMonitorState() 决定（还要看有没有启用的遥测窗）
+        // 游戏起来了：交给原有的暂停检测去管理（先解除"隐藏"）
+        setGamePaused(false)
+      } else {
+        stopReader()
+        // 游戏没运行：**显式**走隐藏入口（销毁覆盖层窗口；state.items 不动，回来时原样恢复）
+        setGamePaused(true)
+      }
+    },
+  )
+}
+
+function startGamePoll() {
+  if (gamePollTimer) return
+  gamePollTimer = setInterval(pollGameProc, GAME_POLL_MS)
+  ;(gamePollTimer as unknown as { unref?: () => void }).unref?.()
+  pollGameProc()
+}
+
+function stopGamePoll() {
+  if (gamePollTimer) {
+    clearInterval(gamePollTimer)
+    gamePollTimer = null
+  }
+}
+
 function startReader() {
   if (SIM || child) return
   const exe = readerPath()
@@ -599,7 +726,7 @@ function watchdog() {
   if (!active) return
   const idle = Date.now() - lastLineAt
   if (
-    idle > READER_REOPEN_MS &&
+    gameProcPresent && idle > READER_REOPEN_MS &&
     Date.now() - lastReaderRestartAt > READER_REOPEN_BACKOFF_MS
   ) {
     lastReaderRestartAt = Date.now()
@@ -773,10 +900,19 @@ export function initTelemetry(opts: {
   getWindows: () => BrowserWindow[]
   /** 游戏暂停状态变化时回调（覆盖层据此隐藏/恢复遥测窗） */
   onPausedChange?: (paused: boolean) => void
+    /** ACC 进程是否在运行（游戏未运行时宿主会无条件隐藏遥测窗） */
+    onAccRunningChange?: (running: boolean) => void
 }) {
   if (process.platform !== 'win32') return
   getWindows = opts.getWindows
   if (opts.onPausedChange) setGamePaused = opts.onPausedChange
+    if (opts.onAccRunningChange) setAccRunning = opts.onAccRunningChange
+    // 首次探测可能在本行之前就跑完了（startReader 在更早的位置被调用）→ 这里补报一次当前结果
+    setAccRunning(gameProcPresent)
+    // 直接启动"游戏是否在运行"的持续轮询（不挂在 startReader 里：它可能因 child 已存在而 early-return）
+    startGamePoll()
+    // 按当前"是否有启用的遥测窗"再判定一次（覆盖层可能先于遥测初始化完成）
+    applyMonitorState()
 
   lastLineAt = Date.now()
   if (SIM) {

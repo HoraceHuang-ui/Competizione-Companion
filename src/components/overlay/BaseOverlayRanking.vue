@@ -7,7 +7,6 @@ import {
   DELTA_FULL_SECONDS,
   deltaFillRatio,
   deltaSignOf,
-  deltaTextHidden,
   driverCategoryOf,
   formatDeltaSeconds,
   formatLapShort,
@@ -110,10 +109,8 @@ const currentLapText = computed(() => formatLapTimeMs(hasData.value ? tm.iCurren
 const deltaSign = computed(() => deltaSignOf(hasData.value ? tm.deltaLapTimeMs : null, tm.deltaPositive))
 const deltaPositive = computed(() => (deltaSign.value.faster ? 0 : 1))
 const deltaText = computed(() =>
-  // 超过 10s：槽与颜色照旧，数值只显示 --
-  deltaTextHidden(deltaSign.value.magnitudeMs)
-    ? '--'
-    : formatDeltaSeconds(deltaSign.value.magnitudeMs, deltaPositive.value),
+  // 用户要求：去掉 10s 阈值，只要不是套圈/被套圈就忠实显示秒差
+  formatDeltaSeconds(deltaSign.value.magnitudeMs, deltaPositive.value),
 )
 const deltaIsPositive = computed(() => !deltaSign.value.faster)
 /**
@@ -126,9 +123,13 @@ const deltaState = computed(() => {
   return deltaSign.value.faster ? 'minus' : 'plus'
 })
 /** 进度槽：0.5s 满槽，按比例从左向右填（正负都用同一个方向） */
+/** 超长圈（纽北）：delta 槽满槽改为 2 秒（用户要求）；其它赛道仍是 lapFormat 的 0.5s */
+const rankingFullSeconds = computed(() => (Number(tm.trackMeters ?? 0) > 15000 ? 2 : 0.5))
+
 const deltaFillPercent = computed(() => {
   if (deltaSign.value.zero) return 0
-  return deltaFillRatio(deltaSign.value.magnitudeMs, deltaPositive.value) * 100
+  const fullSeconds = rankingFullSeconds.value
+  return deltaFillRatio(deltaSign.value.magnitudeMs, deltaPositive.value, fullSeconds) * 100
 })
 
 // ---------- 第二横排 第一竖排：总排名 / 总车手数量 ----------
@@ -266,6 +267,56 @@ watch(
   () => fitToContent('grow'),
   { flush: 'post' },
 )
+
+/** 组别数据是否可用（主进程只在本场报名条目收齐时才发布，否则为 null） */
+const cupAvailable = computed(
+  () =>
+    tm.cupPosition != null &&
+    tm.cupCarCount != null &&
+    Number.isFinite(tm.cupPosition) &&
+    Number.isFinite(tm.cupCarCount),
+)
+/**
+ * **本场还在跑的车数**（用排行榜里的实时行数）。
+ * ⚠️ 必须和主进程算 `cupCarCount` 时用同一口径：那边是"本场还有实时报文（liveIdSet）里的同组车"，
+ *    而 `totalCarCount` 来自 `activeCars`/报名条数那一套，**口径不同且会抖** ——
+ *    拿它俩比会让"是否所有人同组"反复翻转，界面表现就是总排名那行小字时有时无（踩过）。
+ */
+const liveCarCount = computed(() => (tm.leaderboard ?? []).length)
+/**
+ * 服务器里**所有车都和我是同一组别**吗？
+ * 是的话"组别名次"就等于"总名次"，下面那行小字没有意义 → 不显示（用户要求）。
+ * 判据：实时在跑车数 == 同组车数（同口径，稳定）。
+ */
+const sameAsOverall = computed(
+  () => cupAvailable.value && liveCarCount.value > 0 && liveCarCount.value === tm.cupCarCount,
+)
+/**
+ * 上面的大字：优先显示**组别名次/组别车数**（如 `2/6`）；
+ * 组别数据不可用时退回显示总名次（行为与改动前一致）。
+ */
+/**
+ * 第 1 行（加粗大字）= **组别名次**；组别数据不可用时退回总名次（行为与改动前一致）。
+ */
+const placePosText = computed(() => (cupAvailable.value ? String(tm.cupPosition) : overallPlacement.value ? overallPlacement.value.pos : '--'))
+/**
+ * 下面的小字 = **总排名**（如 `3/24`）。
+ * ⚠️ 组别数据不可用时，大字已经是总名次了，这行就只显示 `/24`（与改动前一致）。
+ */
+/** 第 2 行（不加粗白色小一号）= `/组别车数`；组别数据不可用时是 `/总车数` */
+const placeOfText = computed(() => (cupAvailable.value ? '/' + tm.cupCarCount : overallPlacement.value ? overallPlacement.value.of : '/--'))
+/**
+ * 第 3 行（小字）= **总排名**（如 `3/24`，拼成一行）。
+ * ⚠️ 只在"组别数据可用 且 并非所有人同组"时显示：
+ *    · 所有人同组 → 组别名次就是总名次，这一行多余
+ *    · 组别数据不可用 → 第 1、2 行本来就是总名次/总车数，也没必要重复
+ */
+const showTotalPlace = computed(() => cupAvailable.value && !sameAsOverall.value)
+const totalPlaceText = computed(() => {
+  const o = overallPlacement.value
+  if (!o) return '--/--'
+  return o.pos + o.of
+})
 </script>
 
 <template>
@@ -304,8 +355,12 @@ watch(
                `/24` 再小一号 20px 并放在数字**正下方**、水平居中） -->
         <div class="cell col-place">
           <div class="place place-stacked">
-            <span class="big">{{ overallPlacement ? overallPlacement.pos : '--' }}</span>
-            <span class="of">{{ overallPlacement ? overallPlacement.of : '/--' }}</span>
+            <!-- 第 1 行：加粗大字 = 组别名次 -->
+            <span class="big">{{ placePosText }}</span>
+            <!-- 第 2 行：不加粗白色小一号 = / 组别车数 -->
+            <span class="of">{{ placeOfText }}</span>
+            <!-- 第 3 行：小字 = 总排名（所有人同组、或组别数据不可用时都不显示） -->
+            <span v-if="showTotalPlace" class="total-place">{{ totalPlaceText }}</span>
           </div>
         </div>
 
@@ -515,6 +570,7 @@ watch(
   line-height: 1;
 }
 .place.place-stacked .of {
+  color: #fff;
   font-size: 20px;
   font-weight: 400;
   line-height: 1;
@@ -568,5 +624,15 @@ watch(
   font-weight: 400;
   line-height: 1.1;
   color: #fff;
+}
+
+
+/* 第 3 行：总排名小字（比第 2 行更小；所有人同组或组别数据不可用时不显示） */
+.place.place-stacked .total-place {
+  font-size: 15px;
+  font-weight: 400;
+  color: rgba(148, 163, 184, 0.95);
+  line-height: 1.15;
+  white-space: nowrap;
 }
 </style>

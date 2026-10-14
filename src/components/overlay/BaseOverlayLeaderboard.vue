@@ -166,6 +166,16 @@ watch(
   () => fitToContent('grow'),
   { flush: 'post' },
 )
+
+/**
+ * 组别 → 左侧标记的样式类。规则（用户）：**GT3 不画**（保持现状）；GT4 深蓝、GTC 橙、TCX 浅蓝；
+ * 未知组别同样不画。颜色由样式表按类给出（竖线与渐变同色）。
+ */
+const CLASS_MARK: Record<string, string> = { GT2: 'is-gt2', GT4: 'is-gt4', GTC: 'is-gtc', TCX: 'is-tcx' }
+function classMarkOf(row: { group?: string | null }): string {
+  const g = String(row.group ?? '').toUpperCase()
+  return CLASS_MARK[g] ?? ''
+}
 </script>
 
 <template>
@@ -173,15 +183,19 @@ watch(
     <!-- 整块用一个栅格：7 列由**所有行共用**，这样列才能竖向对齐、秒差也能贴住右边缘 -->
     <div ref="contentRef" class="board">
       <template v-for="row in rows" :key="row.carEntryId">
-        <span class="pos">{{ row.position >= 9999 ? '--' : row.position }}</span>
+        <span class="pos" :class="classMarkOf(row)">
+          {{ row.position >= 9999 ? '--' : row.position }}
+          <!-- 组别标记：2px 竖线（贴组件左边缘）+ 80px 右向渐变；GT3 与未知组别不画 -->
+          <span v-if="classMarkOf(row)" class="class-mark" :class="classMarkOf(row)"></span>
+        </span>
         <span class="num" :class="{ 'is-me': row.isMe }">{{ row.raceNumber ?? '--' }}</span>
         <span class="logo">
           <img v-if="logoOf(row.carId)" :src="logoOf(row.carId)!" alt="" />
           <span v-else class="logo-fallback">?</span>
         </span>
         <span class="name" :class="{ 'is-me': row.isMe }">{{ row.driverName }}</span>
-        <span class="best" :class="{ 'is-fastest': row.carEntryId === fastestEntryId }">{{ lapText(row.bestLapMs) }}</span>
-        <span class="last">{{ lapText(row.lastLapMs) }}</span>
+        <span class="best" :class="{ 'is-fastest': row.carEntryId === fastestEntryId, 'is-me': row.isMe }">{{ lapText(row.bestLapMs) }}</span>
+        <span class="last" :class="{ 'is-me': row.isMe }">{{ lapText(row.lastLapMs) }}</span>
         <span class="gap" :class="gapClass(row)">{{ gapText(row) }}</span>
         <span class="pit-cell">
           <span v-if="isInPit(row)" class="pit-mark">P</span>
@@ -222,7 +236,14 @@ watch(
   text-align: right;
   justify-self: end;
   min-width: 1.6em;
-}
+
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  /* 让单元格撑满整行高度，标记才能覆盖整行 */
+  align-self: stretch;
+  /* ⚠️ 必须定位：否则下面的绝对定位标记会以 .board 为包含块 → 占满整个组件高度 */
+  position: relative;}
 /* 车号：灰底圆角矩形；**本人白底黑字** */
 .num {
   font-weight: 700;
@@ -309,5 +330,45 @@ watch(
 }
 .empty {
   opacity: 0.6;
+}
+
+/* 组别标记：竖线贴组件左边缘（抵消 .board 的 6px 左内边距），宽度 = 2px 线 + 80px 渐变 */
+.pos .class-mark {
+  position: absolute;
+  left: -6px;
+  top: 0;
+  bottom: 0;
+  width: 84px; /* 4px 竖线 + 80px 渐变 */
+  border-left: 4px solid transparent;
+  /* 放到本行内容**下方**（绝对定位元素默认会盖住行内文字） */
+  z-index: -1;
+  pointer-events: none;
+}
+/* GT4：深蓝 */
+.pos .class-mark.is-gt4 {
+  border-left-color: #1e3a8a;
+  background: linear-gradient(to right, rgba(30, 58, 138, 0.5), rgba(30, 58, 138, 0));
+}
+/* GTC：橙 */
+.pos .class-mark.is-gtc {
+  border-left-color: #f97316;
+  background: linear-gradient(to right, rgba(249, 115, 22, 0.5), rgba(249, 115, 22, 0));
+}
+/* TCX：浅蓝 */
+.pos .class-mark.is-tcx {
+  border-left-color: #3b82f6;
+  background: linear-gradient(to right, rgba(59, 130, 246, 0.5), rgba(59, 130, 246, 0));
+}
+
+/* GT2：深红（车型库里没有的车就是 GT2） */
+.pos .class-mark.is-gt2 {
+  border-left-color: #991b1b;
+  background: linear-gradient(to right, rgba(153, 27, 27, 0.5), rgba(153, 27, 27, 0));
+}
+
+/* 我自己的最快圈 / 上一圈：加粗（用户要求，显示 -- 时同样加粗 —— 样式挂在单元格上） */
+.board .best.is-me,
+.board .last.is-me {
+  font-weight: 700;
 }
 </style>

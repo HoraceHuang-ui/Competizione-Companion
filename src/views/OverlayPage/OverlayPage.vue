@@ -28,6 +28,7 @@ import himeLight from '@/assets/asseconHime/ASSECON_HIME_light.jpg'
 import '@mdui/icons/layers--rounded.js'
 import '@mdui/icons/arrow-upward--rounded.js'
 import '@mdui/icons/arrow-downward--rounded.js'
+import '@mdui/icons/tune--rounded.js'
 
 // ---------------------------------------------------------------------------
 // 遥测窗管理面板
@@ -50,6 +51,8 @@ const isWindows = /Windows NT/i.test(navigator.userAgent)
 const state = ref<MainOverlayPayload>({
   scope: 'main',
   enabled: true,
+  hideWhenPaused: true,
+  paused: false,
   items: [],
   displays: [],
 })
@@ -75,6 +78,99 @@ const current = computed(
 /** 当前组件的实例；未显示 / 未创建时为 null */
 const item = computed<OverlayItem | null>(() => current.value?.item ?? null)
 const shown = computed(() => !!item.value && item.value.visible)
+
+// ---------------- 「总设置」（侧边栏顶部的全局设置，与单个组件无关） ----------------
+
+/** 侧边栏「总设置」的伪键：选中它时主区域显示全局设置而不是单个组件的参数 */
+const GENERAL_KEY = '__general__'
+const isGeneral = computed(() => selectedKey.value === GENERAL_KEY)
+
+/**
+ * 全部显示：**所有**注册组件都有实例且可见才算开；
+ * 只要有一个隐藏 / 未创建（含"有的显示有的没显示"的混合态）都显示为关（用户要求）。
+ */
+const allShown = computed(
+  () => widgets.value.length > 0 && widgets.value.every(w => !!w.item?.visible),
+)
+
+/**
+ * 全部显示开关：开 = 没有实例的组件逐个补齐（addItem 会把已存在的复用并设为可见），
+ * 再把剩下"有实例但隐藏"的一次性设为可见；关 = 全部只改 visible，
+ * 位置 / 大小 / 透明度都保留（与单个组件的「显示」开关同一语义）。
+ */
+async function onToggleShowAll(next: boolean) {
+  if (!next) {
+    const patches = state.value.items.map(i => ({ id: i.id, patch: { visible: false } }))
+    if (patches.length) {
+      const payload = await window.overlay?.updateItems(patches)
+      if (payload) state.value = payload
+    }
+    return
+  }
+  let latest = state.value
+  for (const def of OVERLAY_WIDGETS) {
+    if (latest.items.some(i => i.widget === def.id)) continue
+    const forced = forcedSettingsOf(def.id)
+    const payload = await window.overlay?.addItem({
+      widget: def.id,
+      baseWidth: def.defaultSize.width,
+      baseHeight: def.defaultSize.height,
+      // 强制设置里带默认透明度的（全屏刹车 50%），新增时就按它来
+      ...(forced ? { opacity: forced.opacity.default } : {}),
+    })
+    if (payload) latest = payload
+  }
+  const patches = latest.items
+    .filter(i => !i.visible)
+    .map(i => ({ id: i.id, patch: { visible: true } }))
+  if (patches.length) {
+    const payload = await window.overlay?.updateItems(patches)
+    if (payload) latest = payload
+  }
+  state.value = latest
+}
+
+// 「遥测窗流畅度」「暂停时隐藏遥测窗」两项原在设置页，按用户要求移到这里
+
+/** 遥测窗流畅度倍率（0.3~1.0，默认 1.0）：同时缩放读取/推送/rAF 频率 */
+const SMOOTHNESS_MIN = 0.3
+const SMOOTHNESS_MAX = 1.0
+const overlaySmoothness = ref(1.0)
+const loadOverlaySmoothness = async () => {
+  try {
+    const saved = Number(localStorage.getItem('cc.overlaySmoothness'))
+    if (Number.isFinite(saved) && saved > 0) {
+      overlaySmoothness.value = Math.min(SMOOTHNESS_MAX, Math.max(SMOOTHNESS_MIN, saved))
+    }
+  } catch {
+    /* 忽略：用默认值 */
+  }
+  await window.overlay?.setSmoothness?.(overlaySmoothness.value)
+}
+/** 拖动中：只更新本地显示（数值立即变化），不碰 IPC */
+const onSmoothnessInput = (raw: unknown) => {
+  const value = Math.min(SMOOTHNESS_MAX, Math.max(SMOOTHNESS_MIN, Number(raw) || 0.5))
+  overlaySmoothness.value = value
+}
+/** 松手（change）才落盘 + 通知主进程：否则每拖一格都会重启一次读取器 */
+const commitSmoothness = async () => {
+  const value = overlaySmoothness.value
+  try {
+    localStorage.setItem('cc.overlaySmoothness', String(value))
+  } catch {
+    /* 忽略 */
+  }
+  await window.overlay?.setSmoothness?.(value)
+}
+
+/** 「游戏暂停时隐藏遥测窗」：状态存在主进程的覆盖层配置里（overlay.json），
+ *  这里只做读写 + 展示，避免两处各存一份导致不同步 */
+const hideWhenPaused = computed(() => state.value.hideWhenPaused !== false)
+async function changeHideWhenPaused(event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
+  const payload = await window.overlay?.setHideWhenPaused(checked)
+  if (payload && payload.scope === 'main') state.value = payload
+}
 
 const displayOptions = computed(() =>
   state.value.displays.map(d => ({
@@ -382,6 +478,8 @@ onMounted(() => {
     state.value = payload as MainOverlayPayload
   })
   refresh()
+  // 流畅度存在渲染侧 localStorage：这里读出来推给主进程（设置页不再负责这件事）
+  void loadOverlaySmoothness()
 })
 
 onBeforeUnmount(() => {
@@ -410,8 +508,13 @@ onBeforeUnmount(() => {
         <!-- 主区域 -->
         <div class="flex-1 min-w-0 flex flex-col p-5 gap-5">
           <div class="flex flex-row items-center justify-between">
-            <div class="title text-xl font-bold">{{ current?.label }}</div>
-            <div class="flex flex-row items-center gap-3">
+            <div class="title text-xl font-bold">
+              {{ isGeneral ? t('overlay.generalSettings') : current?.label }}
+            </div>
+            <div
+              v-if="!isGeneral"
+              class="flex flex-row items-center gap-3"
+            >
               <div class="opacity-80">{{ t('overlay.show') }}</div>
               <mdui-switch
                 :checked="shown"
@@ -420,7 +523,64 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <ScrollWrapper class="flex-1 min-h-0 pr-2">
+          <!-- 「总设置」：全部显示 / 流畅度 / 暂停时隐藏（与单个组件无关的全局开关） -->
+          <ScrollWrapper v-if="isGeneral" class="flex-1 min-h-0 pr-2">
+            <div class="flex flex-col gap-5">
+              <div class="flex flex-row items-center justify-between gap-3">
+                <div class="flex flex-row items-center gap-1">
+                  <span class="opacity-80">{{ t('overlay.showAll') }}</span>
+                  <mdui-tooltip :content="t('overlay.showAllTip')">
+                    <mdui-button-icon>
+                      <mdui-icon-help-outline--rounded></mdui-icon-help-outline--rounded>
+                    </mdui-button-icon>
+                  </mdui-tooltip>
+                </div>
+                <mdui-switch
+                  :checked="allShown"
+                  @change="onToggleShowAll($event.target.checked)"
+                ></mdui-switch>
+              </div>
+
+              <div class="flex flex-row items-center gap-3">
+                <div class="flex flex-row items-center gap-1 shrink-0">
+                  <span class="opacity-80">{{ t('overlay.overlaySmoothness') }}</span>
+                  <mdui-tooltip :content="t('overlay.overlaySmoothnessTooltip')">
+                    <mdui-button-icon>
+                      <mdui-icon-help-outline--rounded></mdui-icon-help-outline--rounded>
+                    </mdui-button-icon>
+                  </mdui-tooltip>
+                </div>
+                <mdui-slider
+                  class="flex-1"
+                  :value="overlaySmoothness"
+                  :min="0.3"
+                  :step="0.05"
+                  :max="1"
+                  @input="onSmoothnessInput($event.target.value)"
+                  @change="commitSmoothness()"
+                  nolabel
+                ></mdui-slider>
+                <div class="w-14 text-right">{{ overlaySmoothness.toFixed(2) }}x</div>
+              </div>
+
+              <div class="flex flex-row items-center justify-between gap-3">
+                <div class="flex flex-row items-center gap-1">
+                  <span class="opacity-80">{{ t('overlay.hideWhenPaused') }}</span>
+                  <mdui-tooltip :content="t('overlay.hideWhenPausedTip')">
+                    <mdui-button-icon>
+                      <mdui-icon-help-outline--rounded></mdui-icon-help-outline--rounded>
+                    </mdui-button-icon>
+                  </mdui-tooltip>
+                </div>
+                <mdui-switch
+                  :checked="hideWhenPaused"
+                  @change="changeHideWhenPaused"
+                ></mdui-switch>
+              </div>
+            </div>
+          </ScrollWrapper>
+
+          <ScrollWrapper v-else class="flex-1 min-h-0 pr-2">
             <div class="flex flex-col gap-5">
               <!-- 实时预览：sticky 在控制项上方；改透明度会立刻反映在这里。
                    高度固定（组件基准高度 + padding），缩放不影响它；
@@ -631,6 +791,17 @@ onBeforeUnmount(() => {
           </div>
           <ScrollWrapper class="flex-1 min-h-0">
           <mdui-list>
+            <!-- 总设置：置顶的全局入口；选中时主区域换成全局设置面板 -->
+            <mdui-list-item
+              rounded
+              :class="{
+                'bg-[rgb(var(--mdui-color-secondary-container))]': isGeneral,
+              }"
+              @click="selectedKey = GENERAL_KEY"
+            >
+              <mdui-icon-tune--rounded slot="icon"></mdui-icon-tune--rounded>
+              {{ t('overlay.generalSettings') }}
+            </mdui-list-item>
             <mdui-list-item
               v-for="w in widgets"
               :key="w.key"

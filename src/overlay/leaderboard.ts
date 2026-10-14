@@ -37,6 +37,10 @@ export interface LeaderboardRow {
    */
   lapsDelta: number
   isMe: boolean
+  /** 是否在维修区（`carLocation >= 2`）——进站预测用它忽略站内车 */
+  /** 组别（GT3/GT4/GTC/TCX/GT2）；没有报名条目时为 null */
+  group?: string | null
+  inPit?: boolean
 }
 
 /** 用户窗口的行数（前后各两名 = 5） */
@@ -79,13 +83,26 @@ export function selectLeaderboardRows<T extends RowLike>(rows: T[], opts: RowWin
 
   const meIndex = sorted.findIndex(r => r.isMe) // 0 基
   const n = sorted.length
-  // 先取"用户 ±2"的窗口，再**截断**到榜单范围内（不平移 —— 上面不够时窗口会自然含进第一名，
-  // 那时就只有 5 行；下面不够时才靠"补位"补出第 6 行，例如用户最后一名 → 第一名 + 前 4 名 + 用户）
-
-  /** 我这附近 ±span 名 */
-  const lo = Math.max(0, meIndex - span)
-  const hi = Math.min(n - 1, meIndex + span)
-  const nearby = sorted.slice(lo, hi + 1)
+  /**
+   * 我这附近"**前后各 span 名**"，某一侧到底了就**把缺口补到另一侧**（用户 2026-10 要求）：
+   *   · span=5 我在 P3（前面只有 2 名）→ 后面显示 8 名（2 + 8 = 2×span）
+   *   · span=5 我在倒数第二名        → 前面显示 9 名（9 + 1 = 2×span）
+   * ⚠️ 补位只作用于"前后"这一块；「靠前排名」(`head`) 是**独立的一块**，两者取并集，
+   *    中间**允许空档**（例：span=5、top=3、我在 P11 → 显示 1-3 与 6-16，4/5 不显示）。
+   * ⚠️ 两侧都补不动（榜单本身不够长）时自然收窄，不要死循环。
+   */
+  let before = Math.min(span, meIndex)
+  let after = Math.min(span, n - 1 - meIndex)
+  const short = span - before + (span - after)
+  if (short > 0) {
+    // 先往"后面"补（能补多少补多少），剩下的再往"前面"补
+    const addAfter = Math.min(short, n - 1 - meIndex - after)
+    after += addAfter
+    const addBefore = Math.min(short - addAfter, meIndex - before)
+    before += addBefore
+  }
+  /** 我这附近的连续一段（含我） */
+  const nearby = sorted.slice(meIndex - before, meIndex + after + 1)
 
   /** 并集去重（同一行对象引用一致，Set 可直接按引用去重），再按名次排序 */
   const merged = new Set<T>([...head, ...nearby])

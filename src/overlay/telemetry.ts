@@ -141,12 +141,22 @@ export interface TelemetryState {
   carLocation: number | null
   /** 遥测窗流畅度倍率（0.3~1.0） */
   smoothness: number
+  /** 赛道长度（米）—— 用来识别超长圈（纽北 ≈ 20832） */
+  trackMeters: number | null
+  /** 赛道 id（广播 TRACK_DATA；查进站损失表用） */
+  trackId: number | null
   /** 停车辅助（主进程算好，渲染侧只负责画） */
   pitAssist: {
     box: { x: number; y: number } | null
     dir: { x: number; y: number } | null
     heading: { x: number; y: number } | null
     distanceM: number | null
+    /** 进站时速（km/h，跨进维修区那一刻）；没记录到为 null */
+    pitEntrySpeedKmh: number | null
+    /** 已停好并驶出车位（为真时组件直接隐藏） */
+    /** 我自己上次驶出维修区的时刻（ms）；本会话没出过站为 null */
+    lastPitExitAt: number | null
+    leftBox: boolean
     source: 'opening' | 'late' | null
     at: number | null
     windowOpen: boolean
@@ -247,7 +257,9 @@ const state = reactive<TelemetryState>({
   sessionTotalMs: null,
   carLocation: null,
   smoothness: 0.5,
-  pitAssist: { box: null, dir: null, heading: null, distanceM: null, source: null, at: null, windowOpen: true, last: null },
+  trackMeters: null,
+  trackId: null,
+  pitAssist: { box: null, dir: null, heading: null, distanceM: null, pitEntrySpeedKmh: null, leftBox: false, lastPitExitAt: null, source: null, at: null, windowOpen: true, last: null },
   currentLapInvalid: null,
   leaderboard: [],
   carModel: null,
@@ -313,6 +325,9 @@ export const TELEMETRY_PREVIEW: Readonly<TelemetryState> = {
     dir: { x: 0, y: 1 },
     heading: { x: 0, y: 1 },
     distanceM: 3.4,
+    pitEntrySpeedKmh: 47.6,
+    leftBox: false,
+    lastPitExitAt: null,
     source: 'opening',
     at: 1,
     windowOpen: false,
@@ -400,19 +415,21 @@ export const TELEMETRY_PREVIEW: Readonly<TelemetryState> = {
   sessionTotalMs: 1200000,
   carLocation: 1,
   smoothness: 0.5,
+  trackMeters: 4005, // 预览样例：瓦伦西亚长度
+  trackId: 24, // 预览样例：瓦伦西亚
   currentLapInvalid: false,
   // 秒差：正赛现在是**分段跨线**实测（`gapKind: 'segments'`）；段表给不出时为 null → 界面 `--`。
   // `lapsDelta` 有符号：正 = 对方领先我 N 圈（他套我）→ `+N L`；负 = 我领先对方 → `-N L`。
   leaderboard: [
-    { carEntryId: 2, carId: 12, raceNumber: 45, driverName: 'Marco Rossi', position: 1, bestLapMs: 105337, lastLapMs: 106112, gapMs: 2150, gapKind: 'segments', lapsDelta: 0, isMe: false },
-    { carEntryId: 3, carId: 32, raceNumber: 77, driverName: 'Luca Bianchi', position: 2, bestLapMs: 105980, lastLapMs: 106540, gapMs: 1620, gapKind: 'segments', lapsDelta: 0, isMe: false },
-    { carEntryId: 8, carId: 24, raceNumber: 9, driverName: 'Anna Verdi', position: 3, bestLapMs: 106120, lastLapMs: 106870, gapMs: 1230, gapKind: 'segments', lapsDelta: 0, isMe: false },
-    { carEntryId: 4, carId: 20, raceNumber: 8, driverName: 'Paolo Neri', position: 4, bestLapMs: 106334, lastLapMs: 107112, gapMs: 610, gapKind: 'segments', lapsDelta: 0, isMe: false },
-    { carEntryId: 5, carId: 33, raceNumber: 404, driverName: 'Horace Huang', position: 5, bestLapMs: 106552, lastLapMs: 107880, gapMs: null, gapKind: null, lapsDelta: 0, isMe: true },
-    { carEntryId: 6, carId: 31, raceNumber: 12, driverName: 'Giulia Fontana', position: 6, bestLapMs: 107001, lastLapMs: 108220, gapMs: -380, gapKind: 'segments', lapsDelta: 0, isMe: false },
-    { carEntryId: 7, carId: 30, raceNumber: 21, driverName: 'Sara Conti', position: 7, bestLapMs: 107620, lastLapMs: 109004, gapMs: -920, gapKind: 'segments', lapsDelta: 0, isMe: false },
+    { carEntryId: 2, carId: 12, raceNumber: 45, driverName: 'Marco Rossi', position: 1, bestLapMs: 105337, lastLapMs: 106112, gapMs: 2150, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false, group: 'GT4' },
+    { carEntryId: 3, carId: 32, raceNumber: 77, driverName: 'Luca Bianchi', position: 2, bestLapMs: 105980, lastLapMs: 106540, gapMs: 1620, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false, group: 'GTC' },
+    { carEntryId: 8, carId: 24, raceNumber: 9, driverName: 'Anna Verdi', position: 3, bestLapMs: 106120, lastLapMs: 106870, gapMs: 1230, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false, group: 'TCX' },
+    { carEntryId: 4, carId: 20, raceNumber: 8, driverName: 'Paolo Neri', position: 4, bestLapMs: 106334, lastLapMs: 107112, gapMs: 610, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false, group: 'GT2' },
+    { carEntryId: 5, carId: 33, raceNumber: 404, driverName: 'Horace Huang', position: 5, bestLapMs: 106552, lastLapMs: 107880, gapMs: null, gapKind: null, lapsDelta: 0, isMe: true , inPit: false },
+    { carEntryId: 6, carId: 31, raceNumber: 12, driverName: 'Giulia Fontana', position: 6, bestLapMs: 107001, lastLapMs: 108220, gapMs: -380, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false },
+    { carEntryId: 7, carId: 30, raceNumber: 21, driverName: 'Sara Conti', position: 7, bestLapMs: 107620, lastLapMs: 109004, gapMs: -920, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false, group: 'GT3' },
     // 一辆**已经被我套圈**的车：秒差不再有意义，改由 `lapsDelta` 显示 `-1 L`（绿色）
-    { carEntryId: 9, carId: 25, raceNumber: 63, driverName: 'Bruno Galli', position: 8, bestLapMs: 108110, lastLapMs: 109560, gapMs: null, gapKind: null, lapsDelta: -1, isMe: false },
+    { carEntryId: 9, carId: 25, raceNumber: 63, driverName: 'Bruno Galli', position: 8, bestLapMs: 108110, lastLapMs: 109560, gapMs: null, gapKind: null, lapsDelta: -1, isMe: false , inPit: false },
   ],
   carModel: 'ferrari_488_gt3_evo',
   playerNick: 'YOU',

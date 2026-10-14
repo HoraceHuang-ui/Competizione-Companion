@@ -37,6 +37,10 @@ export interface OverlayDisplayInfo {
 export interface MainOverlayPayload {
   scope: 'main'
   enabled: boolean
+  /** 游戏暂停/无数据时是否隐藏全部遥测窗（设置项，默认开启） */
+  hideWhenPaused: boolean
+  /** 当前是否判定为"游戏暂停/无数据" */
+  paused: boolean
   items: OverlayItem[]
   displays: OverlayDisplayInfo[]
 }

@@ -12,6 +12,8 @@ import BaseOverlayPenalty from '@/components/overlay/BaseOverlayPenalty.vue'
 import BaseOverlayRpm from '@/components/overlay/BaseOverlayRpm.vue'
 import BaseOverlayDeltaBar from '@/components/overlay/BaseOverlayDeltaBar.vue'
 import BaseOverlayPitAssist from '@/components/overlay/BaseOverlayPitAssist.vue'
+import BaseOverlayFlags from '@/components/overlay/BaseOverlayFlags.vue'
+import BaseOverlayPitPredict from '@/components/overlay/BaseOverlayPitPredict.vue'
 import BaseOverlayTest from '@/components/overlay/BaseOverlayTest.vue'
 
 // 遥测窗注册表。
@@ -83,7 +85,7 @@ export const OVERLAY_WIDGETS: OverlayWidgetDef[] = [
     nameKey: 'overlay.widgetFuel',
     // 四行：剩余油量 left / 每圈油耗 /lap / 可跑圈数 Est. / 目标油量 target
     // 尺寸同样按内容自适应（挂载贴合 + 运行中只增不减）
-    defaultSize: { width: 130, height: 104 },
+    defaultSize: { width: 150, height: 104 },
     component: BaseOverlayFuel,
   },
   {
@@ -113,6 +115,20 @@ export const OVERLAY_WIDGETS: OverlayWidgetDef[] = [
     // 方形俯视图（车固定朝上 + 车位框）；维修区外整块不渲染
     defaultSize: { width: 200, height: 200 },
     component: BaseOverlayPitAssist,
+  },
+  {
+    id: 'flags',
+    nameKey: 'overlay.widgetFlags',
+    // 圆角正方形旗块（同时亮全部）；无旗时整块不渲染，不画黑底
+    defaultSize: { width: 140, height: 32 },
+    component: BaseOverlayFlags,
+  },
+  {
+    id: 'pitPredict',
+    nameKey: 'overlay.widgetPitPredict',
+    // 进站预测：四行 = DT / 换胎 / 修车 / 换胎+修车；只在正赛显示
+    defaultSize: { width: 210, height: 112 },
+    component: BaseOverlayPitPredict,
   },
   {
     id: 'penalty',

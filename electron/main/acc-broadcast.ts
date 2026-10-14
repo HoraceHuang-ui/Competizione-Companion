@@ -19,10 +19,12 @@
  * 注册失败（密码不匹配 / 游戏没开广播）时周期性重试，游戏重启后自动接上。
  */
 import dgram from 'node:dgram'
-import { onPitAssistCarUpdate, setPitAssistPlayerId } from './pit-assist'
+import { onPitAssistCarUpdate, setPitAssistPlayerId, setPitAssistTrack } from './pit-assist'
 import { ensureBroadcastConfig, type BroadcastConfigResult } from './acc-broadcast-config'
 import {
   GAP_SEGMENTS,
+  GAP_SEGMENTS_LONG,
+  setGapSegments,
   advanceSegTable,
   compareRaceOrder,
   createSegTable,
@@ -37,6 +39,21 @@ import {
 // 该文件是渲染侧的纯数据 JS 模块，这里为了在广播侧反查组别而直接引用（esbuild 会打进主进程包）。
 // @ts-ignore -- 纯数据模块，无类型声明（渲染侧的 @/utils/carData 声明不覆盖主进程的相对路径引用）
 import carData from '../../src/utils/carData.js'
+
+/**
+ * 是否是"超长圈"赛道（纽北）：用赛道名或长度判定。
+ * 用户明确要求**不做比例计算**：纽北 120 段，其它赛道一律 30 段。
+ */
+function isLongTrack(track: { trackName?: string; trackMeters?: number } | null): boolean {
+  if (!track) return false
+  const name = String(track.trackName ?? '')
+  // ⚠️ 「纽南」GP 也叫 nurburgring —— 只按名字匹配会把 5.1km 的 GP 误判成超长圈（用户实测提醒）。
+  //    所以名字只认"明确的长赛道字样"：nordschleife / schleife / 24h。
+  //    实测（2026-10，共享内存 Static @134 = wchar[33]）纽北的短名是 **nurburgring_24h**。
+  if (/nordschleife|schleife|24h/i.test(name)) return true
+  // 主判据：赛道长度。纽北（24h 布局）≈25.3km、纽北单圈≈20.8km，而任何常规赛道都远小于 15km
+  return typeof track.trackMeters === 'number' && track.trackMeters > 15000
+}
 
 /** 车型 id → 组别（实测广播的 carId 就是 carData 的 id：32=ferrari_296_gt3、33=huracan_gt3_evo2） */
 const GROUP_BY_CAR_ID: Map<number, string> = (() => {
@@ -96,7 +113,12 @@ export const REGISTER_RETRY_MS = 10_000
  */
 export const ENTRY_LIST_REFRESH_MS = 1_500
 /** 期望的推送间隔（毫秒） */
-export const UPDATE_INTERVAL_MS = 250
+/**
+ * 注册包里申请的广播间隔（毫秒）。用户在组件里要 10Hz（停车辅助需要更密的位置更新）。
+ * ⚠️ 它**故意不受**设置里的「遥测窗流畅度」影响：那个设置只缩放读取器轮询与推送频率，
+ *    这里改的是 ACC 的发包间隔（会是所有车的报文一起变密，ACC 负担更大）。
+ */
+export const UPDATE_INTERVAL_MS = 100
 
 /**
  * `TRACK_DATA` 的续订间隔。赛道数据整场不变，本来请求一次就够；但"注册成功那一刻"游戏可能
@@ -975,7 +997,17 @@ export function computeMetaFrom(input: {
   }
   if (!myEntry) myEntry = entries[0]
 
-  const myGroup = carGroupOfId(myEntry.carId)
+  // 查不到车型库但确实有报名条目 → 按用户规则算 GT2（GT2 的车不在 cars.json 里）
+  const myGroup = carGroupOfId(myEntry.carId) ?? 'GT2'
+
+  // ---- [car data mark]：用户补全 GT2 车辆库用 ----
+  //   车型名来自共享内存 Static carModel（slug），车型 id 来自广播报名条目的 modelType。
+  //   两者都在时才能定位一台车；同一组合只打一次。刻意只用 ASCII（GBK 终端会吃字节）。
+  const carMarkKey = String(input.carModel ?? '?') + '|' + myEntry.carId
+  if (lastCarDataMarkKey !== carMarkKey) {
+    lastCarDataMarkKey = carMarkKey
+    log('[car data mark] model=' + String(input.carModel ?? '?') + ' id=' + myEntry.carId)
+  }
   /**
    * **只统计"本场还在跑"的车**：`state.cars` 里会残留上一场次的车（实测换场后旧 position 还在，
    * 把组别内名次算成 24、车数算成 51，而真实是 10/21）。判据 = 最近 StaleCarMs 内收到过更新。
@@ -990,7 +1022,7 @@ export function computeMetaFrom(input: {
   const liveIdSet = new Set(liveIds)
   // 我只认"本场有实时行"的车：它的组别从报名条目查，组别内名次/车数都基于这批车
   const groupEntries = myGroup
-    ? entries.filter(e => carGroupOfId(e.carId) === myGroup && liveIdSet.has(e.carEntryId))
+    ? entries.filter(e => (carGroupOfId(e.carId) ?? 'GT2') === myGroup && liveIdSet.has(e.carEntryId))
     : []
   // 收齐判据：**本场每辆车都拿到报名条目**才算齐（别用 ENTRY_LIST 的车数 —— 实测它可能是
   // 整个服务器的报名数，例如场上 24 辆却报 54）
@@ -1142,12 +1174,16 @@ export interface LeaderboardRow {
   isMe: boolean
   /** 该车手当前是否在维修区（广播 carLocation ≥ 2：Pitlane / PitEntry / PitExit）—— 行末显示 P 标 */
   inPit: boolean
+  /** 组别（GT3/GT4/GTC/TCX/GT2）；查不到车型库的车按 GT2 记，没有报名条目时为 null。GT3 前端不画标记 */
+  group: string | null
 }
 
 /** 排行榜刷新间隔（用户要求 0.5s 一次） */
 export const LEADERBOARD_REFRESH_MS = 500
 /** SESSION_TYPE：10 = Race（正赛）。其余（0 练习 / 4 排位 / 9 Superpole / 11 Hotlap…）用最快圈之差 */
 const SESSION_TYPE_RACE = 10
+/** [car data mark] 专用：上一次打印过的 "车型名|车型 id"，用来去重（每个车型只打一行） */
+let lastCarDataMarkKey: string | null = null
 let leaderboardCache: { at: number; rows: LeaderboardRow[] } = { at: 0, rows: [] }
 
 /**
@@ -1214,6 +1250,9 @@ export function getLeaderboard(
       lapsDelta: 0,
       isMe: isMeId(carEntryId),
       inPit: update.carLocation >= 2,
+    // 组别（GT3/GT4/GTC/TCX）来自项目车型库；画左侧标记用
+    // 组别：查不到车型库但确实有报名条目 → 按用户规则记作 GT2（GT2 的车不在 cars.json 里）
+    group: entry ? (carGroupOfId(entry.carId) ?? 'GT2') : null,
       progress: (isMeId(carEntryId) && myCompletedLaps != null ? myCompletedLaps : update.laps) + spline,
       laps: isMeId(carEntryId) && myCompletedLaps != null ? myCompletedLaps : update.laps,
       seg: update.seg ?? null,
@@ -1395,7 +1434,7 @@ function handleMessage(buffer: Buffer) {
       if (update) {
         const now = Date.now()
         // 分段跨线表：跟着这辆车的实时行一起推进（跨段界线的时刻在这里记下来）
-        const seg = state.cars.get(update.carIndex)?.seg ?? createSegTable(GAP_SEGMENTS)
+        const seg = state.cars.get(update.carIndex)?.seg ?? createSegTable()
         advanceSegTable(seg, update.splinePosition, update.laps, now)
         state.cars.set(update.carIndex, { ...update, at: now, seg })
         // 出现"没见过的车"（有人中途加入服务器）→ 立刻重拉一次报名表，
@@ -1445,6 +1484,13 @@ function handleMessage(buffer: Buffer) {
         break
       }
       state.track = track
+      // 段数随赛道：纽北（超长圈）120 段，其它一律 30；段表要重建（长度变了）
+      setGapSegments(isLongTrack(state.track) ? GAP_SEGMENTS_LONG : GAP_SEGMENTS)
+// 停车辅助的世界坐标是赛道局部坐标 → 换赛道必须清空车位/方向（setPitAssistTrack 内部按 id 去重，
+// 赛道数据每 15s 续订不会误清）
+setPitAssistTrack(track.trackId)
+      // ⚠️ resetSegTable 的签名是 (s: SegTable)：必须逐车传段表，无参调用会 clearAll(undefined) 崩
+      for (const car of state.cars.values()) resetSegTable(car.seg)
       // ⚠️ 只有**指纹变化**才打日志（赛道数据会按 15s 续订，无条件打会刷屏；报名表那次踩过）
       const key = `${track.trackName}|${track.trackId}|${track.trackMeters}|${track.trailingBytes}|${track.cameraNames.length}|${track.hudPages.length}`
       if (state.trackLoggedKey !== key) {
@@ -1453,8 +1499,13 @@ function handleMessage(buffer: Buffer) {
           track.trailingBytes === 0
             ? `EXACT (consumed all ${buffer.length} bytes)`
             : `DIFF (${track.trailingBytes} bytes left over)`
-        log(
-          `${TRACK_LOG_PREFIX} name="${track.trackName}" trackId=${track.trackId} meters=${track.trackMeters} ` +
+        // 赛道 id 枚举用（用户要求，前缀固定）：进每条赛道都会打一行。
+
+        // ⚠️ 刻意只用 ASCII，且**不打印赛道名**（GBK 终端会把 ü 糊掉，甚至吃掉数字）。
+
+        log(`[track id mark] id=${track.trackId} meters=${track.trackMeters}`)
+
+        log(`${TRACK_LOG_PREFIX} name="${track.trackName}" trackId=${track.trackId} meters=${track.trackMeters} ` +
             `connectionId=${track.connectionId} cameraSets=${track.cameraSetNames.length} cameras=${track.cameraNames.length} ` +
             `hudPages=${track.hudPages.length} packetBytes=${buffer.length} layout=${layout}`,
         )

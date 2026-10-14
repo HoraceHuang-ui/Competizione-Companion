@@ -103,6 +103,8 @@ interface OverlayEntry {
 let state: OverlayState = { enabled: true, hideWhenPaused: true, items: [] }
 /** 遥测侧判定的"游戏暂停 / 没有数据"（运行时状态，不落盘） */
 let gamePaused = false
+/** ACC 进程是否在运行（游戏没运行时**无条件**隐藏遥测窗，不受 hideWhenPaused 约束）。初值 false：先隐藏，等探测确认游戏在运行再显示（避免启动瞬间闪一下） */
+let accRunning = false
 let hostOptions: OverlayHostOptions | null = null
 let initialized = false
 let saveTimer: NodeJS.Timeout | null = null
@@ -554,6 +556,10 @@ function createOverlayWindow(displayId: number) {
     if (win.isDestroyed()) return
     // showInactive：绝不抢焦点
     win.showInactive()
+    // ⚠️ 覆盖层窗口按理永远不该获得焦点（focusable:false + showInactive）——若出现，说明有东西在抢
+    win.on('focus', () => {
+      console.log('[overlay] WARN focus overlay window got focus unexpectedly (displayId=' + entry.displayId + ')')
+    })
     reassertOnTop(entry)
     // Windows 会把新建窗口夹进工作区（屏幕底部任务栏那一条），显示后再试一次抢回整个显示器。
     // 抢不到也不影响正确性：渲染层用的坐标空间就是窗口的实际 bounds，两边始终一致。
@@ -625,6 +631,8 @@ export function getOverlayWindows(): BrowserWindow[] {
  * 所以回到赛道时每个遥测窗的显隐、坐标、层级都会原样回来。
  */
 function isSuppressed() {
+  // 游戏没运行 → 无条件隐藏（用户要求：不受「游戏暂停时隐藏遥测窗」开关影响）
+  if (!accRunning) return true
   return state.hideWhenPaused && gamePaused
 }
 
@@ -632,6 +640,26 @@ function isSuppressed() {
  * 遥测侧通知：游戏是否暂停 / 是否还有数据。
  * 状态变化时重新对齐窗口（暂停 → 销毁所有遥测窗；恢复 → 按原配置重建）。
  */
+// 反向依赖是安全的：telemetry.ts 不 import overlay.ts（单向，不成环）
+import { setOverlayItemsActive } from './telemetry'
+
+/**
+ * ACC 是否在运行（由遥测侧的进程探测驱动）。
+ * 游戏未运行 → 隐藏全部遥测窗（**无条件**，不看 hideWhenPaused）；运行 → 按原逻辑恢复。
+ * 复用 setGamePaused 那条刷新路径：先把内部标志强制置反，再设回原值，确保它的"无变化就返回"不会拦住刷新。
+ */
+export function setAccRunning(running: boolean) {
+  const next = running === true
+  if (next === accRunning) return
+  accRunning = next
+  console.log('[overlay] ACC ' + (next ? '运行中 → 按原逻辑显示遥测窗' : '未运行 → 隐藏全部遥测窗（无条件）'))
+  // ⚠️ 直接调 syncWindows()：它的判据是 state.enabled && !isSuppressed()，为假就销毁全部覆盖层窗口。
+  //    不要绕 setGamePaused —— 那只是设标志，syncWindows() 全文只有两处调用点，不一定会被触发到（踩过）。
+  syncWindows()
+  // 顺带广播一次：面板的 paused 字段与覆盖层的可视条目都会跟着更新
+  broadcast()
+}
+
 export function setGamePaused(paused: boolean) {
   const next = paused === true
   if (next === gamePaused) return
@@ -655,6 +683,8 @@ const visibleItemsFor = (displayId: number) =>
 
 /** 按当前 state 对齐窗口集合：需要显示的显示器有窗口，不需要的销毁 */
 function syncWindows() {
+  // 上报"是否有任何遥测窗被启用"：没有任何窗时，即使游戏在运行也不必监听数据（用户要求）
+  setOverlayItemsActive(state.enabled && state.items.some(item => item.visible))
   // 保存的显示器 id 可能会失效：换显示器、改分辨率/缩放、显卡驱动更新、Windows
   // 重排显示都会让它变。以前这里直接静默丢窗口 → 所有遥测窗一起消失，
   // 所以先把失配的条目迁到主显示器。
@@ -866,7 +896,7 @@ function registerShortcuts() {
     }
   }
 
-  // 锁定后组件完全穿透，悬浮不出控制条，只能靠外部入口解锁：
+  // 锁定后组件完全穿透，悬浮不出控制条，只能靠外部入口（Ctrl+Alt+L）**切换**锁定/解锁：
   // 优先解锁光标下那个（主进程本来就知道光标压着谁），光标不在任何组件上时解锁全部兜底
   bind('CommandOrControl+Alt+L', () => {
     let target: OverlayItem | null = null
@@ -876,9 +906,11 @@ function registerShortcuts() {
       if (target) break
     }
     if (target) {
-      target.locked = false
+      target.locked = !target.locked
     } else {
-      for (const item of state.items) item.locked = false
+      // 切换：全部已锁 → 全解锁；否则 → 全部锁定
+        const allLocked = state.items.length > 0 && state.items.every(item => item.locked)
+        for (const item of state.items) item.locked = !allLocked
     }
     // 强制锁定的组件（全屏刹车）解锁后立刻掰回来 —— 快捷键也解不开
     for (const item of state.items) applyForcedSettings(item, displayBoundsFor(item.displayId))

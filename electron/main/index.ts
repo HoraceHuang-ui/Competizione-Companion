@@ -6,9 +6,48 @@ import os from 'node:os'
 import brotli from 'brotli-compress'
 import axios from 'axios'
 import fs, { promises as fsPromises } from 'fs'
+
+// ---------------------------------------------------------------------------
+// ⚠️ 临时：只放行下面这些前缀的日志（用户要求）。
+//    · 全部恢复：把 keepAll 改成 true（数组就无所谓了）
+//    · 全部静音：把数组改成 [] （keep 恒为 false）
+// ---------------------------------------------------------------------------
+const keepAll = false
+const LOG_ALLOW_PREFIXES: string[] = [
+  '[car data mark]',
+  '[pitassist]',
+]
+if (!keepAll) {
+  const keep = (args: unknown[]) =>
+    args.some(
+      a => typeof a === "string" && LOG_ALLOW_PREFIXES.some(x => (a as string).includes(x)),
+    )
+  const orig = {
+    log: console.log.bind(console),
+    warn: console.warn.bind(console),
+    info: console.info.bind(console),
+    debug: console.debug.bind(console),
+    error: console.error.bind(console),
+  }
+  console.log = (...a: unknown[]) => {
+    if (keep(a)) orig.log(...a)
+  }
+  console.warn = (...a: unknown[]) => {
+    if (keep(a)) orig.warn(...a)
+  }
+  console.info = (...a: unknown[]) => {
+    if (keep(a)) orig.info(...a)
+  }
+  console.debug = (...a: unknown[]) => {
+    if (keep(a)) orig.debug(...a)
+  }
+  console.error = (...a: unknown[]) => {
+    if (keep(a)) orig.error(...a)
+  }
+}
 import { initAccConnector } from './accConnector'
 import { initAiStream } from './ai'
-import { initOverlay, shutdownOverlay, getOverlayWindows, setGamePaused } from './overlay'
+import { initOverlay, shutdownOverlay, getOverlayWindows, setGamePaused, setAccRunning } from './overlay'
 import { initTelemetry, stopTelemetry } from './telemetry'
 import { ensureBroadcastConfig } from './acc-broadcast-config'
 import { initBroadcast, stopBroadcast } from './acc-broadcast'
@@ -119,7 +158,11 @@ async function createWindow() {
   win.on('closed', () => shutdownOverlay())
   // ACC 遥测：主进程按 ~30Hz 广播给覆盖层窗口（见 telemetry.ts）
   // 暂停 / 无数据时把状态回传给覆盖层，由它按设置决定是否隐藏遥测窗
-  initTelemetry({ getWindows: getOverlayWindows, onPausedChange: setGamePaused })
+  initTelemetry({
+    getWindows: getOverlayWindows,
+    onPausedChange: setGamePaused,
+    onAccRunningChange: setAccRunning,
+  })
   // ACC UDP 广播配置：每次启动都静默检查一遍（缺了就补、关了就开）。
   // 车号 / 评级 / 组别内名次与车数 只能从这个广播拿，所以要保证它一直是打开的；
   // 只在改动时打日志，用户无感（详见 acc-broadcast-config.ts）。
@@ -615,6 +658,25 @@ app.whenReady().then(() => {
 })
 
 
+
+// ---- 焦点诊断（用户报告：某些时刻游戏会自我限流，怀疑被抢焦点）----
+// 只在焦点变化时打一行（ASCII），用于定位到底是哪个窗口抢走了焦点
+app.on('browser-window-focus', (_event, win) => {
+  try {
+    const title = typeof win?.getTitle === 'function' ? win.getTitle() : ''
+    console.log('[focus] gained: "' + title + '" id=' + String(win?.id ?? '?'))
+  } catch {
+    console.log('[focus] gained: (unknown window)')
+  }
+})
+app.on('browser-window-blur', (_event, win) => {
+  try {
+    const title = typeof win?.getTitle === 'function' ? win.getTitle() : ''
+    console.log('[focus] lost:   "' + title + '" id=' + String(win?.id ?? '?'))
+  } catch {
+    console.log('[focus] lost:   (unknown window)')
+  }
+})
 
 app.on('before-quit', () => {
   stopTelemetry()

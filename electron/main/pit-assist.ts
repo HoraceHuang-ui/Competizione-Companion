@@ -58,6 +58,22 @@ export interface PitAssistInfo {
    * 停车时保留最后一次的值（停着的时候朝向不会变）。
    */
   heading: PitVec | null
+  /**
+   * **进站时速**（km/h）：玩家从赛道（carLocation=1）跨进维修区那一刻的瞬时速度。
+   * 用于判断进站是否超速（用户指定的判据：≤50 绿、>50 红）。没记录到时为 null。
+   */
+  pitEntrySpeedKmh: number | null
+  /**
+   * 是否已"停好车并开始驶出"（用户在车位停稳后又离开了车位）。
+   * 为真时组件直接隐藏（用户要求：不必等越过维修区出口白线）。
+   */
+  leftBox: boolean
+  /**
+   * **我自己上次驶出维修区**的时刻（ms，Date.now 口径）；本次会话还没出过站时为 null。
+   * 进站预测的推荐机制要用"距离上一次出维修区是否超过 30 分钟"。
+   * ⚠️ 换赛道/重开会话会重置为 null（见 setPitAssistTrack）。
+   */
+  lastPitExitAt: number | null
   /** 车到车位的**直线距离**（米）；车位或自身位置缺失时为 null */
   distanceM: number | null
   /** 车位世界坐标（米）；没学到就是 null */
@@ -83,10 +99,29 @@ let trackId: number | null = null
 let windowOpen = true
 /** 窗口内的静止采样（用于取中位数） */
 let windowSamples: PitVec[] = []
+/**
+ * 每条赛道学到的车位（世界坐标是赛道局部坐标，所以按 trackId 分开存）。
+ * 用途：换赛道清空后再换回来，不必重新停车就能恢复；也避免把上一条赛道的坐标当成本赛道的。
+ */
+const boxByTrack = new Map<number, PitVec>()
 /** 窗口首帧是否已打日志 */
 let loggedFirstRow = false
 /** 上一次玩家行的位置（用于检测传送） */
 let lastPos: PitVec | null = null
+/** 上一条报文的车所在地点（用来检测"赛道 → 维修区"这一跨越） */
+let prevCarLocation: number | null = null
+/** 进站时速（km/h）；每次跨进维修区时覆盖 */
+let pitEntrySpeedKmh: number | null = null
+/** 进站时速的**候选**（跨线时先记下，1.5s 后仍在维修区才采纳，排除赛道上擦过入口） */
+let entryCandidate: { kmh: number; at: number } | null = null
+/** 候选确认窗口 */
+const ENTRY_CONFIRM_MS = 1500
+/** 本跑到过车位附近（用于判定"开始驶出"） */
+let wasInBox = false
+/** 已停好并驶出车位 */
+let leftBox = false
+/** 我自己上次驶出维修区的时刻（ms）；本会话内有效 */
+let lastPitExitAt: number | null = null
 /** 维修区里"移动中"的轨迹（用于学方向） */
 let trail: Array<PitVec & { at: number }> = []
 
@@ -117,8 +152,10 @@ export function setPitAssistPlayerId(id: number | null): void {
 export function setPitAssistTrack(id: number | null): void {
   if (id === trackId) return
   trackId = id
-  // 换赛道：世界坐标基准变了，全部清空
-  box = null
+  // 换赛道：世界坐标基准变了，本赛道以外的东西一律作废
+  // ⚠️ 车位按 trackId 缓存：换回学过的赛道直接恢复（否则"开局窗口"在你已经开始开车时
+  //    会立刻关闭，车位再也学不回来 → 整个组件空掉，踩过）
+  box = id != null ? (boxByTrack.get(id) ?? null) : null
   dir = null
   source = null
   learnedAt = null
@@ -128,6 +165,7 @@ export function setPitAssistTrack(id: number | null): void {
   loggedBox = false
   loggedDir = false
   lastPos = null
+  lastPitExitAt = null
   console.log('[pitassist] track changed -> reset (trackId=' + String(id) + ')')
 }
 
@@ -137,6 +175,9 @@ export function getPitAssist(): PitAssistInfo {
     dir,
     heading,
     distanceM: box && lastRow ? dist({ x: lastRow.x, y: lastRow.y }, box) : null,
+    pitEntrySpeedKmh,
+    leftBox,
+    lastPitExitAt,
     source,
     at: learnedAt,
     windowOpen,
@@ -199,6 +240,8 @@ export function onPitAssistCarUpdate(u: {
   const now = Date.now()
   const pos: PitVec = { x: u.worldPosX, y: u.worldPosY }
   lastRow = { carLocation: u.carLocation, kmh: u.kmh, x: pos.x, y: pos.y, yaw: u.yaw }
+  // 车位学到（无论走哪条路径）就记到本赛道名下；换赛道/换回来都靠它恢复
+  if (box && trackId != null && boxByTrack.get(trackId) !== box) boxByTrack.set(trackId, box)
 
   if (!loggedFirstRow) {
     loggedFirstRow = true
@@ -216,6 +259,73 @@ export function onPitAssistCarUpdate(u: {
     console.log('[pitassist] teleport detected -> reopen opening window')
   }
   lastPos = pos
+
+  // ---------- 进站：状态变化检测 ----------
+  // ⚠️ 不能"跨线即采纳"：赛道上擦过维修区入口、以及 ACC 在真正入站前短暂给出维修区状态，
+  //    都会把"赛道上的速度"（实测记录到 107 km/h）当成人站速度（用户实测反馈）。
+  //    改成：跨线时先记**候选**，1.5s 后仍在维修区才采纳；中途回到赛道就丢弃。
+  if (prevCarLocation != null && u.carLocation !== prevCarLocation) {
+    console.log('[pitassist] loc ' + prevCarLocation + ' -> ' + u.carLocation + ' kmh=' + u.kmh.toFixed(1))
+  }
+  // ✅ 首选判据（用户实测确认）：3(PitEntry) → 2(Pitlane) 的那一刻 = 跨过维修区入口白线。
+  //    实测：loc 1->3 时还有 87 km/h（仍在入站口外），loc 3->2 时 49 km/h（真正的入口白线）。
+  if (prevCarLocation === 3 && u.carLocation === 2) {
+    pitEntrySpeedKmh = u.kmh
+    console.log('[pitassist] pit entry speed = ' + u.kmh.toFixed(1) + ' km/h（3→2 入口白线）')
+  } else if (prevCarLocation === 1 && u.carLocation === 2) {
+    // 兜底：没有经过 PitEntry 就直接进 Pitlane（例如赛道重生在维修区）—— 用候选+确认排除擦过
+    entryCandidate = { kmh: u.kmh, at: now }
+    console.log('[pitassist] pit entry candidate: kmh=' + u.kmh.toFixed(1) + '（1.5s 后确认）')
+  }
+  // 只要"进入维修区"就重置一次进站状态（下一站才能重新显示组件）
+  if (prevCarLocation !== 2 && u.carLocation === 2) {
+    leftBox = false
+    wasInBox = false
+  }
+  if (entryCandidate && now - entryCandidate.at >= ENTRY_CONFIRM_MS) {
+    if (u.carLocation >= 2) {
+      pitEntrySpeedKmh = entryCandidate.kmh
+      console.log('[pitassist] pit entry speed = ' + entryCandidate.kmh.toFixed(1) + ' km/h（已确认）')
+    } else {
+      console.log('[pitassist] pit entry candidate dropped（回到赛道，判为擦过入口）')
+    }
+    entryCandidate = null
+  }
+  // 记录"我自己上次驶出维修区"的时刻（进站预测的 30 分钟判据要用）
+  if (prevCarLocation != null && prevCarLocation >= 2 && u.carLocation === 1) {
+    lastPitExitAt = now
+    console.log('[pitassist] pit exit recorded at ' + now)
+  }
+  prevCarLocation = u.carLocation
+
+  // ---------- 车位自愈：车位为空时，在维修区里静止就补学一次 ----------
+  // ⚠️ 为什么需要：开局窗口"玩家一开始移动就关闭"，若窗口关闭时还没采够 8 帧（换赛道清空、
+  //    中途进服、位置跳变重开窗口后立刻开走…），车位就永远学不出来 → 组件整个空掉（踩过）。
+  //    这里允许"停在维修区里"随时补学：8 帧 ≈ 0.8s（广播 10Hz）。
+  if (!box && u.carLocation === 2 && u.kmh <= STOP_KMH) {
+    windowSamples.push(pos)
+    if (windowSamples.length >= 8) {
+      box = { x: median(windowSamples.map(s => s.x)), y: median(windowSamples.map(s => s.y)) }
+      if (trackId != null) boxByTrack.set(trackId, box)
+      windowSamples = []
+      windowOpen = false
+      loggedBox = true
+      console.log('[pitassist] box relearned at (' + box.x.toFixed(1) + ',' + box.y.toFixed(1) + ')')
+    }
+  } else if (!box && windowSamples.length > 0 && (u.carLocation !== 2 || u.kmh > STOP_KMH)) {
+    // 动起来了就丢掉候选，免得把"路过停一下"当成车位
+    windowSamples = []
+  }
+
+  // ---------- 驶出车位 → 组件直接隐藏 ----------
+  if (box && u.carLocation >= 2) {
+    const d = dist(pos, box)
+    if (d <= 3) wasInBox = true
+    if (wasInBox && !leftBox && d > 6 && u.kmh > 5) {
+      leftBox = true
+      console.log('[pitassist] left the pit box (dist=' + d.toFixed(1) + 'm) -> hide pit assist')
+    }
+  }
 
   const inPit = u.carLocation === 2
 

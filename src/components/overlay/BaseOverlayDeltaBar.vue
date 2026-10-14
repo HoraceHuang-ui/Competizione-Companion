@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watch } from 'vue'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { onTelemetrySample, useTelemetry } from '@/overlay/telemetry'
-import { deltaSignOf, deltaTextHidden } from '@/overlay/lapFormat'
+import { deltaSignOf } from '@/overlay/lapFormat'
 
 // ---------------------------------------------------------------------------
 // Delta 条：圆角 999px 的长条，宽高比 20:1（400×20），中间对半分成左右半边
@@ -41,9 +41,31 @@ const mode = computed(() =>
 const baselineMs = ref(0)
 let lastSector: number | null = null
 let prevSigned = 0
+/**
+ * 过起点线后**强制显示 0** 的时间戳（0 = 不强制）。
+ * 为什么需要：ACC 在跨线那一刻不会把整圈 delta 清零，会保留上一圈的最后一个值 ——
+ * 表现就是"跑完一圈 delta 没重置"（用户反馈）。这里在圈数 +1 时把它按 0 显示，
+ * 直到拿到新一圈的数据（raw 值发生变化）或超过兜底时长。
+ */
+const lapResetAt = ref(0)
+/** 兜底：过线后最多强制归零这么久（正常几十毫秒内就会有新数据） */
+const LAP_RESET_HOLD_MS = 2000
+let lastCompletedLaps: number | null = null
+/** 过线那一刻的 raw 值，用来判断"是否已经是新一圈的数据" */
+let rawAtLapReset: number | null = null
 const unsub = onTelemetrySample(s => {
   if (!s.active) return
   const raw = s.deltaLapTimeMs
+  // ---------- 过起点线：圈数 +1 → 先归零 ----------
+  const laps = s.completedLaps
+  if (lastCompletedLaps != null && Number.isFinite(laps) && laps > lastCompletedLaps) {
+    lapResetAt.value = Date.now()
+    rawAtLapReset = raw != null && Number.isFinite(raw) ? raw : null
+    // 新一圈：sector 基准也重新开始
+    baselineMs.value = 0
+    lastSector = null
+  }
+  if (Number.isFinite(laps)) lastCompletedLaps = laps
   const signed =
     raw == null || !Number.isFinite(raw)
       ? 0
@@ -52,7 +74,7 @@ const unsub = onTelemetrySample(s => {
         : Math.abs(raw)
   const sec = s.sectorIndex ?? null
   if (lastSector === null) {
-    // 首个样本：只对齐基准
+    // 首个样本（或刚过线）：只对齐基准
     lastSector = sec
     baselineMs.value = signed
   } else if (sec !== lastSector) {
@@ -61,13 +83,21 @@ const unsub = onTelemetrySample(s => {
     lastSector = sec
   }
   prevSigned = signed
+  // ---------- 解除归零：拿到新数据，或超过兜底时长 ----------
+  if (lapResetAt.value > 0) {
+    const gotFresh =
+      rawAtLapReset == null || (raw != null && Number.isFinite(raw) && raw !== rawAtLapReset)
+    if (gotFresh || Date.now() - lapResetAt.value > LAP_RESET_HOLD_MS) lapResetAt.value = 0
+  }
 })
 onBeforeUnmount(() => unsub?.())
 
 /** 实际显示用的 delta（毫秒，有符号） */
-const effectiveMs = computed(() =>
-  mode.value === 'sector' ? signedMs.value - baselineMs.value : signedMs.value,
-)
+const effectiveMs = computed(() => {
+  // 刚过起点线：按用户要求归零显示（此时游戏还留着上一圈的值）
+  if (lapResetAt.value > 0) return 0
+  return mode.value === 'sector' ? signedMs.value - baselineMs.value : signedMs.value
+})
 const zero = computed(() => Math.abs(effectiveMs.value) / 1000 < 0.0005)
 const positive = computed(() => !zero.value && effectiveMs.value > 0)
 const negative = computed(() => !zero.value && effectiveMs.value < 0)
@@ -79,7 +109,7 @@ const ratio = computed(() =>
 const text = computed(() => {
   if (!hasData.value) return '--'
   // 超过 10s：槽与颜色照旧，数值只显示 --
-  if (deltaTextHidden(effectiveMs.value)) return '--'
+  if (Math.abs(effectiveMs.value) > DELTA_TEXT_LIMIT_MS) return '--'
   if (zero.value) return '0.00'
   return `${effectiveMs.value > 0 ? '+' : '-'}${(Math.abs(effectiveMs.value) / 1000).toFixed(2)}`
 })
@@ -132,7 +162,10 @@ const capsuleStyle = computed(() => ({
 }))
 
 /** 本组件的满槽 = **1 秒**（用户要求）；注意 lapFormat 里的 DELTA_FULL_SECONDS=0.5 是排行榜那套，别动它 */
-const FULL_SCALE_MS = 1000
+/** 超过这个绝对值只显示 --（填充与颜色照旧）—— 用户对 Delta 条的要求是 20s */
+const DELTA_TEXT_LIMIT_MS = 20_000
+/** 满槽 4 秒（用户要求；原为 1 秒） */
+const FULL_SCALE_MS = 4000
 </script>
 
 <template>

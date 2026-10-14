@@ -107,11 +107,14 @@ export const DELTA_FULL_SECONDS = 0.5
 
 export function deltaFillRatio(
   valueMs: number | null | undefined,
-  _positive?: number | null,
+  positiveFlag: number | boolean,
+  fullSeconds: number = DELTA_FULL_SECONDS,
 ): number {
-  if (valueMs == null || !Number.isFinite(valueMs)) return 0
-  const seconds = Math.abs(valueMs) / 1000
-  return Math.max(0, Math.min(1, seconds / DELTA_FULL_SECONDS))
+  const sign = deltaSignOf(valueMs, positiveFlag ? 1 : 0)
+  if (sign.faster === null) return 0
+  const seconds = sign.magnitudeMs / 1000
+  const full = fullSeconds > 0 ? fullSeconds : DELTA_FULL_SECONDS
+  return Math.max(0, Math.min(1, seconds / full))
 }
 
 /**

@@ -11,7 +11,7 @@ import '@mdui/icons/undo--rounded.js'
 import '@mdui/icons/help-outline--rounded.js'
 import 'mdui/components/collapse.js'
 import 'mdui/components/collapse-item.js'
-import { computed, inject, Ref, ref, watch, onMounted } from 'vue'
+import { computed, inject, Ref, ref, watch } from 'vue'
 import { getColorFromImage, setColorScheme, setTheme, snackbar } from 'mdui'
 import {
   themeMap,
@@ -109,59 +109,6 @@ const changeTray = (checked: boolean) => {
   store.settings.general.minToTray = checked
   // window.electron.storeSet('tray', checked)
 }
-
-// 「游戏暂停时隐藏遥测窗」：状态存在主进程的覆盖层配置里（overlay.json），
-// 这里只做读写 + 展示，避免两处各存一份导致不同步。
-/** 遥测窗流畅度倍率（0.3~1.0，默认 0.5）：同时缩放读取/推送/rAF 频率 */
-const overlaySmoothness = ref(0.5)
-const SMOOTHNESS_MIN = 0.3
-const SMOOTHNESS_MAX = 1.0
-const loadOverlaySmoothness = async () => {
-  try {
-    const saved = Number(localStorage.getItem('cc.overlaySmoothness'))
-    if (Number.isFinite(saved) && saved > 0) {
-      overlaySmoothness.value = Math.min(SMOOTHNESS_MAX, Math.max(SMOOTHNESS_MIN, saved))
-    }
-  } catch {
-    /* 忽略：用默认值 */
-  }
-  await window.overlay?.setSmoothness?.(overlaySmoothness.value)
-}
-/** 拖动中：只更新本地显示（数值立即变化），不碰 IPC */
-const onSmoothnessInput = (raw: unknown) => {
-  const value = Math.min(SMOOTHNESS_MAX, Math.max(SMOOTHNESS_MIN, Number(raw) || 0.5))
-  overlaySmoothness.value = value
-}
-/** 松手（change）才落盘 + 通知主进程：否则每拖一格都会重启一次读取器 */
-const commitSmoothness = async () => {
-  const value = overlaySmoothness.value
-  try {
-    localStorage.setItem('cc.overlaySmoothness', String(value))
-  } catch {
-    /* 忽略 */
-  }
-  await window.overlay?.setSmoothness?.(value)
-}
-
-const hideOverlayWhenPaused = ref(true)
-const loadHideOverlayWhenPaused = async () => {
-  const state = await window.overlay?.getState()
-  if (state && state.scope === 'main') {
-    hideOverlayWhenPaused.value = state.hideWhenPaused !== false
-  }
-}
-const changeHideOverlayWhenPaused = async (event: Event) => {
-  const checked = (event.target as HTMLInputElement).checked
-  hideOverlayWhenPaused.value = checked
-  const state = await window.overlay?.setHideWhenPaused(checked)
-  if (state && state.scope === 'main') {
-    hideOverlayWhenPaused.value = state.hideWhenPaused !== false
-  }
-}
-onMounted(() => {
-  void loadHideOverlayWhenPaused()
-  void loadOverlaySmoothness()
-})
 
 const appVer = import.meta.env.VITE_APP_VERSION
 const updChecking = ref(false)
@@ -727,54 +674,8 @@ const setBgImage = () => {
                         </ChipSelect>
                       </div>
                     </div>
-                    <!-- 游戏暂停 / 无数据时整体隐藏遥测窗（各自显隐与方位会被保留，下场时原样恢复） -->
-                    <div class="item">
-                      <div class="item-in">
-                        <div class="flex flex-row items-center">
-                          <div>{{ $t('settings.overlaySmoothness') }}</div>
-                          <mdui-tooltip :content="$t('settings.overlaySmoothnessTooltip')">
-                            <mdui-button-icon>
-                              <mdui-icon-help-outline--rounded></mdui-icon-help-outline--rounded>
-                            </mdui-button-icon>
-                          </mdui-tooltip>
-                        </div>
-                        <!-- 胶囊显示当前倍率；滑杆放在 tooltip 里（与「主题色」那项风格一致） -->
-                        <!-- 与「UI 不透明度」同款：rich tooltip + headline；slider 用绑定的数字范围，@input 实时显示 -->
-                        <mdui-tooltip
-                          placement="bottom-end"
-                          variant="rich"
-                          :headline="$t('settings.overlaySmoothness')"
-                        >
-                          <div slot="content" class="w-[300px]">
-                            <mdui-slider
-                              class="px-4"
-                              :value="overlaySmoothness"
-                              :min="0.3"
-                              :step="0.05"
-                              :max="1"
-                              @input="onSmoothnessInput($event.target.value)"
-                              @change="commitSmoothness()"
-                              nolabel
-                            ></mdui-slider>
-                          </div>
-                          <div
-                            class="mr-2 px-4 py-2 rounded-full"
-                            style="background: rgba(var(--mdui-color-inverse-on-surface), 0.6)"
-                          >
-                            {{ overlaySmoothness.toFixed(2) }}x
-                          </div>
-                        </mdui-tooltip>
-                      </div>
-                    </div>
-                    <div class="item">
-                      <div class="item-in">
-                        <div>{{ $t('settings.hideOverlayWhenPaused') }}</div>
-                        <mdui-switch
-                          :checked="hideOverlayWhenPaused"
-                          @change="changeHideOverlayWhenPaused"
-                        ></mdui-switch>
-                      </div>
-                    </div>
+                    <!-- 「遥测窗流畅度」「游戏暂停时隐藏遥测窗」已按用户要求移到
+                         遥测窗管理面板右侧侧边栏顶部的「总设置」里（OverlayPage.vue） -->
                     <div class="item" v-if="lang !== 'en_US'">
                       <div class="item-in">
                         <div>{{ $t('settings.paramsEn') }}</div>

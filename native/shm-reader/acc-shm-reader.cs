@@ -168,6 +168,9 @@ internal static class AccShmReader
     private const int OffGfxRainIntensity30 = 1568;
     // TC / ABS **档位**（0..N，不是 Physics 204/252 那两个"是否介入"的 0/1 标志）
     private const int OffGfxTcLevel = 1268;
+    // 文档 §1.2：Graphic 1272 = TCCut（TC2 的削减档位）、1276 = EngineMap
+    private const int OffGfxTcCut = 1272;
+    private const int OffGfxEngineMap = 1276;
     private const int OffGfxAbsLevel = 1280;
     // 圈速 delta：值（ms 绝对值）与符号分开给（官方 1.8.12 布局：deltaLapTime 串@1328、
     // iDeltaLapTime@1360、estimatedLapTime 串@1364、iEstimatedLapTime@1396、isDeltaPositive@1400）
@@ -207,6 +210,8 @@ internal static class AccShmReader
     // ---- 1.9 追加区（Physics）----
     // 官方 Physics 248：pitLimiterOn（int，0/1，限速器是否开启）
       private const int OffPitLimiter = 248;
+      // 文档 §1.1：Physics 564 = brakeBias（float，刹车平衡）
+      private const int OffPhysicsBrakeBias = 564;
       private const int OffPadLife = 740;            // float padLife[4]（刹车片剩余寿命）
 
     // ---- Static：进站窗口（正赛用；官方 1.8.12 布局偏移 676/680）----
@@ -638,6 +643,10 @@ internal static class AccShmReader
         // TC / ABS 档位（TC=1268、ABS=1280，实测这台车 6/6）
         AppendOptionalInt(json, "tcLevel", graphics, OffGfxTcLevel, _graphicsSize);
         AppendOptionalInt(json, "absLevel", graphics, OffGfxAbsLevel, _graphicsSize);
+        // TC2（TCCut）/ 引擎 map / 刹车平衡
+        AppendOptionalInt(json, "tcCut", graphics, OffGfxTcCut, _graphicsSize);
+        AppendOptionalInt(json, "engineMap", graphics, OffGfxEngineMap, _graphicsSize);
+        AppendOptionalFloat(json, "brakeBias", physics, OffPhysicsBrakeBias, _physicsSize);
 
         // ---- Graphic：全局旗（1.9 追加区，每个一个 int，0/1）----
         json.Append(",\"globalYellow\":").Append(I(ReadGfxInt(graphics, OffGfxGlobalYellow, 0)));

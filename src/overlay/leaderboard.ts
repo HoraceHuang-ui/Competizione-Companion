@@ -29,8 +29,8 @@ export interface LeaderboardRow {
    * 其他节 = 与第一名最快圈之差）；第一名 / 不同圈 / 无法计算为 null
    */
   gapMs: number | null
-  /** 秒差来源：`segments` = 分段跨线（实测）/ `ahead` = 进度差估算 / `bestLap` = 圈速之差 */
-  gapKind: 'segments' | 'ahead' | 'bestLap' | null
+  /** 秒差（ms）：分段跨线机制已移除，主进程不再计算，恒为 null */
+  gapKind: 'acc' | 'ahead' | 'bestLap' | null
   /**
    * **有符号圈差**：正 = 对方领先我 N 圈（他套我）；负 = 我领先对方 N 圈（我套他）；0 = 同一圈。
    * 非 0 时界面显示 `+N L` / `-N L`（**不显示秒差**）。

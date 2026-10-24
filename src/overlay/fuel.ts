@@ -82,7 +82,7 @@ export const LONG_MAX_LAP_MS = 10 * 60_000
  * 按赛道长度给出"异常圈速"的上界（用户 2026-10 要求：普通赛道 >4min、纽北 >10min 不计入计算）。
  * ⚠️ 赛道长度未知（广播 TRACK_DATA 还没到）时用**宽松**的 10 分钟：宁可少排除，
  *    也不要因为"以为是普通赛道"把纽北的 8 分钟圈全丢掉（那会让平均圈速变 null → target 没数）。
- *   判据与主进程 isLongTrack 一致：>15km 视为超长赛道（纽北 24h ≈25.3km、单圈 ≈20.8km）。
+ *   判据（本文件自己算，主进程已不再有 isLongTrack）：>15km 视为超长赛道（纽北 24h ≈25.3km、单圈 ≈20.8km）。
  */
 export function maxLapMsForTrack(trackMeters: number | null | undefined): number {
   if (trackMeters == null || !Number.isFinite(trackMeters)) return LONG_MAX_LAP_MS
@@ -191,7 +191,8 @@ export function targetFuelByTime(
   if (window == null) return null
   const liters = (window / avgLapMs) * perLap
   if (!Number.isFinite(liters) || liters <= 0) return null
-  return Math.min(TARGET_MAX_LITERS, liters)
+  // 用户要求：target = 剩余时间 / 圈速 × 每圈油 + **每圈油 + 2L**（留余量）
+  return Math.min(TARGET_MAX_LITERS, liters + perLap + 2)
 }
 
 /** target 的显示：正常两位小数；**到达上限按要求显示 `120.0L`**；未知显示 `--` */
@@ -199,4 +200,33 @@ export function formatTargetLiters(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '--'
   if (value >= TARGET_MAX_LITERS) return '120.0L'
   return `${value.toFixed(2)}L`
+}
+
+/**
+
+/**
+ * 还能开多久（ms）＝ 还能跑几圈 × 平均圈速（用户要求）。
+ * 任一输入未知（还没有圈速数据 / 没有油耗数据）→ null（界面显示 `--`）。
+ */
+export function remainingDriveMs(
+  fuelLiters: number | null | undefined,
+  perLapLiters: number | null | undefined,
+  avgLapMs: number | null | undefined,
+): number | null {
+  const laps = estimatedLaps(fuelLiters, perLapLiters)
+  if (laps == null || !Number.isFinite(laps) || laps <= 0) return null
+  if (avgLapMs == null || !Number.isFinite(avgLapMs) || avgLapMs <= 0) return null
+  return laps * avgLapMs
+}
+
+/** 把"还能开多久"格式化成时间：1 小时以上 `H:MM:SS`，否则 `M:SS`；未知 → `--` */
+export function formatRemainingTime(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms <= 0) return '--'
+  const total = Math.round(ms / 1000)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const pad = (n: number) => (n < 10 ? '0' + n : String(n))
+  if (h > 0) return h + ':' + pad(m) + ':' + pad(s)
+  return m + ':' + pad(s)
 }

@@ -11,6 +11,8 @@ import {
   formatFuelLiters,
   formatLaps,
   formatTargetLiters,
+  formatRemainingTime,
+  remainingDriveMs,
   fuelPerLapOf,
   maxLapMsForTrack,
   targetFuelByTime,
@@ -84,11 +86,36 @@ const perLap = computed(() =>
 )
 const estLaps = computed(() => estimatedLaps(fuel.value, perLap.value))
 const avgLap = computed(() => averageLapMs(lapState.value))
+/** 上一圈圈速（合理性：>0 且 < 8 分钟）—— 给 target 兜底用 */
+const lastLapForTarget = computed(() => {
+  const v = tm.iLastTime
+  if (v == null || !Number.isFinite(v) || v <= 0 || v >= 8 * 60 * 1000) return null
+  return v
+})
+/**
+ * target 用的圈速：优先本组件累计的**平均圈速**；
+ * 组件是中途挂上的（还没完整跑过一圈）时平均值是空的 → 用上一圈圈速兜底，
+ * 否则 target 会一直显示 --（用户反馈过）。
+ */
+const lapForTarget = computed(() => avgLap.value ?? lastLapForTarget.value)
 const target = computed(() =>
   hasData.value
-    ? targetFuelByTime(tm.sessionTimeLeft, tm.driverStintTimeLeft, avgLap.value, perLap.value)
+    ? targetFuelByTime(tm.sessionTimeLeft, tm.driverStintTimeLeft, lapForTarget.value, perLap.value)
     : null,
 )
+/** 还能开多久（ms）：剩余油量 → 圈数 → × 平均圈速；没有圈速数据时为 null（显示 --）*/
+const remainMs = computed(() =>
+  hasData.value ? remainingDriveMs(fuel.value, perLap.value, avgLap.value) : null,
+)
+const remainText = computed(() => formatRemainingTime(remainMs.value))
+/** 用户要求的分级：>15min 绿、5~15min 黄、<5min 红（不到 5 分钟不加粗的绿色/黄色，红色保持）*/
+const remainClass = computed(() => {
+  const v = remainMs.value
+  if (v == null || !Number.isFinite(v)) return 'is-none'
+  if (v > 15 * 60_000) return 'is-long'
+  if (v >= 5 * 60_000) return 'is-mid'
+  return 'is-short'
+})
 
 const fuelText = computed(() => formatFuelLiters(fuel.value))
 const perLapText = computed(() => formatFuelLiters(perLap.value))
@@ -105,6 +132,9 @@ watch(
 <template>
   <BaseOverlayTemplate v-bind="$attrs" :item="item">
     <div ref="contentRef" class="fuel">
+      <!-- 还能开多久（顶部新增一行，用户要求）-->
+      <span class="value" :class="remainClass">{{ remainText }}</span>
+      <span class="label">left</span>
       <span class="value">{{ fuelText }}</span>
       <span class="label">left</span>
       <span class="value">{{ perLapText }}</span>
@@ -153,4 +183,10 @@ watch(
   text-align: right;
   white-space: nowrap;
 }
+/* 还能开多久的分级配色（用户要求）*/
+.value.is-long { color: #22c55e; font-weight: 700; }
+.value.is-mid { color: #facc15; font-weight: 700; }
+.value.is-short { color: #ef4444; }
+.value.is-none { color: inherit; }
+
 </style>

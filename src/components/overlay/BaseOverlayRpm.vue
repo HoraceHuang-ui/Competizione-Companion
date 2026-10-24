@@ -41,6 +41,23 @@ const redline = computed(() => {
 
 const rpm = computed(() => (tm.active && Number.isFinite(tm.rpms) ? tm.rpms : 0))
 
+// ---------- 把红线镜像到 localStorage（按车型）----------
+//
+// 红线是"每个实例"的 props（`item.props.redlineByCar[车型]`），别的组件读不到。
+// 「仪表」窗要共用同一个红线，所以这里在变化时写一份共享副本，那边直接读。
+watch(redline, v => {
+  const car = tm.carModel
+  if (!car || !Number.isFinite(v) || v <= 0) return
+  try {
+    const raw = localStorage.getItem('cc.rpmRedlineByCar')
+    const map = (raw ? JSON.parse(raw) : {}) as Record<string, number>
+    if (map[car] === v) return
+    map[car] = v
+    localStorage.setItem('cc.rpmRedlineByCar', JSON.stringify(map))
+  } catch {
+    /* 隐私模式/配额：忽略 */
+  }
+})
 // ---------- 到红线时的闪烁（0.3s 一拍，只在需要时跑计时器） ----------
 const blinkOn = ref(true)
 let blinkTimer: number | undefined

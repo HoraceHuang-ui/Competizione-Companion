@@ -52,6 +52,8 @@ const state = ref<MainOverlayPayload>({
   scope: 'main',
   enabled: true,
   hideWhenPaused: true,
+  /** 常显模式（默认关）—— 面板需要它才能回显开关状态 */
+  displacement: false,
   paused: false,
   items: [],
   displays: [],
@@ -84,6 +86,13 @@ const shown = computed(() => !!item.value && item.value.visible)
 /** 侧边栏「总设置」的伪键：选中它时主区域显示全局设置而不是单个组件的参数 */
 const GENERAL_KEY = '__general__'
 const isGeneral = computed(() => selectedKey.value === GENERAL_KEY)
+
+/** 常显模式开关状态（主进程没回这个字段时按关处理）*/
+const displacement = computed(() => state.value.displacement === true)
+/** 切换常显模式：主进程会广播新状态回来，本地不自己改 state */
+function onToggleDisplacement(next: boolean) {
+  void window.overlay?.setDisplacement?.(next)
+}
 
 /**
  * 全部显示：**所有**注册组件都有实例且可见才算开；
@@ -389,6 +398,49 @@ const deltaMode = computed<string>({
 })
 
 /** 通用：把一项设置写进该组件实例的 props（主进程 applyPatch 会做浅合并） */
+/** 「刹车点」：声音提示（默认开）*/
+const brakePointSoundOn = computed(
+  () =>
+    ((item.value?.props as { soundEnabled?: boolean } | undefined)?.soundEnabled ??
+      (previewItem.value?.props as { soundEnabled?: boolean } | undefined)?.soundEnabled) !==
+    false,
+)
+function onToggleBrakePointSound(checked: boolean) {
+  void applyWidgetProp('soundEnabled', checked)
+}
+
+/** 「全场最快圈」：仅在刷新最快圈时显示（默认关）*/
+const fastestLapOnlyOnNew = computed(
+  () =>
+    ((item.value?.props as { onlyOnNewFastest?: boolean } | undefined)?.onlyOnNewFastest ??
+      (previewItem.value?.props as { onlyOnNewFastest?: boolean } | undefined)?.onlyOnNewFastest) ===
+    true,
+)
+function onToggleFastestLapOnlyOnNew(checked: boolean) {
+  void applyWidgetProp('onlyOnNewFastest', checked)
+}
+
+/** 「输入」：图表流速（0.25~1.50，默认 1.00）；拖动中只更新显示，松手才落盘 */
+const chartSpeed = computed(() => {
+  const v = Number(
+    (item.value?.props as { chartSpeed?: number } | undefined)?.chartSpeed ??
+      (previewItem.value?.props as { chartSpeed?: number } | undefined)?.chartSpeed,
+  )
+  return Number.isFinite(v) && v > 0 ? Math.min(1.5, Math.max(0.25, v)) : 1
+})
+const chartSpeedDraft = ref<number | null>(null)
+const chartSpeedShown = computed(() => chartSpeedDraft.value ?? chartSpeed.value)
+function onChartSpeedInput(value: unknown) {
+  const v = Math.min(1.5, Math.max(0.25, Number(value) || 1))
+  chartSpeedDraft.value = Math.round(v * 100) / 100
+}
+function onChartSpeedCommit(value: unknown) {
+  onChartSpeedInput(value)
+  const v = chartSpeedDraft.value ?? chartSpeed.value
+  chartSpeedDraft.value = null
+  void applyWidgetProp('chartSpeed', v)
+}
+
 async function applyWidgetProp(key: string, value: unknown) {
   const self = item.value
   const next = { ...(previewItem.value.props as Record<string, unknown>), [key]: value }
@@ -525,7 +577,7 @@ onBeforeUnmount(() => {
 
           <!-- 「总设置」：全部显示 / 流畅度 / 暂停时隐藏（与单个组件无关的全局开关） -->
           <ScrollWrapper v-if="isGeneral" class="flex-1 min-h-0 pr-2">
-            <div class="flex flex-col gap-5">
+            <div class="settings-col flex flex-col gap-5">
               <div class="flex flex-row items-center justify-between gap-3">
                 <div class="flex flex-row items-center gap-1">
                   <span class="opacity-80">{{ t('overlay.showAll') }}</span>
@@ -572,21 +624,37 @@ onBeforeUnmount(() => {
                     </mdui-button-icon>
                   </mdui-tooltip>
                 </div>
+
                 <mdui-switch
                   :checked="hideWhenPaused"
                   @change="changeHideWhenPaused"
+                ></mdui-switch>
+              </div>
+              <!-- 常显模式：所有遥测窗变成"黑底 + 黄描边 + 组件名"的占位样式，方便摆位 -->
+              <div class="flex flex-row items-center justify-between gap-3">
+                <div class="flex flex-row items-center gap-1">
+                  <span class="opacity-80">{{ t('overlay.displacementMode') }}</span>
+                  <mdui-tooltip :content="t('overlay.displacementModeTip')">
+                    <mdui-button-icon>
+                      <mdui-icon-help-outline--rounded></mdui-icon-help-outline--rounded>
+                    </mdui-button-icon>
+                  </mdui-tooltip>
+                </div>
+                <mdui-switch
+                  :checked="displacement"
+                  @change="onToggleDisplacement($event.target.checked)"
                 ></mdui-switch>
               </div>
             </div>
           </ScrollWrapper>
 
           <ScrollWrapper v-else class="flex-1 min-h-0 pr-2">
-            <div class="flex flex-col gap-5">
+            <div class="settings-col flex flex-col gap-5">
               <!-- 实时预览：sticky 在控制项上方；改透明度会立刻反映在这里。
                    高度固定（组件基准高度 + padding），缩放不影响它；
                    pointer-events-none 保证预览里的组件完全不响应鼠标操作。 -->
               <div
-                class="sticky top-0 z-10 rounded-xl overflow-hidden border border-[rgb(var(--mdui-color-outline-variant))] pointer-events-none"
+                class="preview-card sticky top-0 z-10 rounded-xl overflow-hidden border border-[rgb(var(--mdui-color-outline-variant))] pointer-events-none"
                 :style="{
                   height: `${previewHeight + 24}px`,
                   backgroundImage: `url(${himeBg})`,
@@ -614,6 +682,129 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
               </div>
+              <!-- ===== 组件专属设置（放在「显示器」上方）===== -->
+
+              <!-- 「刹车点」：声音提示 -->
+              <div v-if="previewItem.widget === 'brakePoint'" class="flex flex-row items-center justify-between gap-3">
+                <span class="opacity-80">{{ t('overlay.brakePointSound') }}</span>
+                <mdui-switch
+                  :checked="brakePointSoundOn"
+                  @change="onToggleBrakePointSound($event.target.checked)"
+                ></mdui-switch>
+              </div>
+
+              <!-- 「全场最快圈」：仅在刷新最快圈时显示 -->
+              <div v-if="previewItem.widget === 'fastestLap'" class="flex flex-row items-center justify-between gap-3">
+                <div class="flex flex-row items-center gap-1">
+                  <span class="opacity-80">{{ t('overlay.fastestLapOnlyOnNew') }}</span>
+                  <mdui-tooltip :content="t('overlay.fastestLapOnlyOnNewTip')">
+                    <mdui-button-icon>
+                      <mdui-icon-help-outline--rounded></mdui-icon-help-outline--rounded>
+                    </mdui-button-icon>
+                  </mdui-tooltip>
+                </div>
+                <mdui-switch
+                  :checked="fastestLapOnlyOnNew"
+                  @change="onToggleFastestLapOnlyOnNew($event.target.checked)"
+                ></mdui-switch>
+              </div>
+
+              <!-- 「输入」：图表流速 -->
+              <div v-if="previewItem.widget === 'driving'" class="flex flex-row items-center gap-3">
+                <div class="w-28 shrink-0 opacity-80">{{ t('overlay.chartSpeed') }}</div>
+                <mdui-slider
+                  class="flex-1"
+                  :value="chartSpeedShown"
+                  :min="0.25"
+                  :max="1.5"
+                  :step="0.05"
+                  @input="onChartSpeedInput($event.target.value)"
+                  @change="onChartSpeedCommit($event.target.value)"
+                  nolabel
+                ></mdui-slider>
+                <span class="w-14 shrink-0 text-right">{{ chartSpeedShown.toFixed(2) }}x</span>
+              </div>
+
+              <!-- 转速/挡位 专属设置 -->
+              <div
+              v-if="previewItem.widget === 'rpm'"
+              class="flex flex-row items-center gap-3"
+              >
+              <div class="w-28 shrink-0 opacity-80">
+              {{ t('overlay.rpmRedline') }}
+              </div>
+              <ChipSelect
+              v-model="rpmGroup"
+              chip-class="rounded-full"
+              :items="rpmGroups"
+              :item-label="(g: unknown) => String(g)"
+              :chip-label="(g: unknown) => String(g)"
+              />
+              <CarSelector
+              v-model="rpmCar"
+              :group="rpmGroup"
+              dropdown-placement="right"
+              chip-class="border border-[rgb(var(--mdui-color-outline-variant))]"
+              />
+              <mdui-text-field
+              class="rpm-input w-28 shrink-0 cursor-text h-[46px]"
+              type="number"
+              :value="String(rpmRedline)"
+              :disabled="!rpmCarKey"
+              :key="rpmCarKey || 'none'"
+              @change="onRedlineChange($event)"
+              variant="outlined"
+              ></mdui-text-field>
+              <div class="text-sm opacity-60">rpm</div>
+              </div>
+              
+              <!-- 排行榜 专属设置 -->
+              <div v-if="previewItem.widget === 'leaderboard'" class="flex flex-row items-center gap-6">
+              <div class="flex flex-row items-center gap-3">
+              <div class="w-28 shrink-0 opacity-80">{{ $t('settings.leaderboardAhead') }}</div>
+              <mdui-slider
+              class="w-20"
+              :value="leaderboardAhead"
+              :min="1"
+              :step="1"
+              :max="5"
+              @input="onLeaderboardAhead($event.target.value)"
+              nolabel
+              ></mdui-slider>
+              <span class="w-5 text-center font-bold">{{ leaderboardAhead }}</span>
+              </div>
+              <div class="flex flex-row items-center gap-3">
+              <div class="w-28 shrink-0 opacity-80">{{ $t('settings.leaderboardBehind') }}</div>
+              <mdui-slider
+              class="w-20"
+              :value="leaderboardBehind"
+              :min="1"
+              :step="1"
+              :max="5"
+              @input="onLeaderboardBehind($event.target.value)"
+              nolabel
+              ></mdui-slider>
+              <span class="w-5 text-center font-bold">{{ leaderboardBehind }}</span>
+              </div>
+              </div>
+
+              <!-- Delta 专属设置 -->
+              <div
+              v-if="previewItem.widget === 'deltaBar'"
+              class="flex flex-row items-center gap-3"
+              >
+              <div class="w-28 shrink-0 opacity-80">
+              {{ t('overlay.displayData') }}
+              </div>
+              <ChipSelect
+              v-model="deltaMode"
+              chip-class="rounded-full"
+              :items="deltaModes"
+              :item-label="(m: unknown) => t('overlay.' + (m === 'sector' ? 'deltaModeSector' : 'deltaModeLap'))"
+              :chip-label="(m: unknown) => t('overlay.' + (m === 'sector' ? 'deltaModeSector' : 'deltaModeLap'))"
+              />
+              </div>
+              
               <div class="flex flex-row items-center gap-3">
                 <div class="w-28 shrink-0 opacity-80">
                   {{ t('overlay.display') }}
@@ -672,84 +863,8 @@ onBeforeUnmount(() => {
               <!-- 单个组件的锁定开关已移除（用户要求）：锁定统一由侧边栏底部的全局开关 / Ctrl+Alt+L 控制 -->
 
               <!-- 「转速」组件：红线转速（左标题 + 右横排：组别 / 车型 / 输入框） -->
-              <div
-                v-if="previewItem.widget === 'rpm'"
-                class="flex flex-row items-center gap-3"
-              >
-                <div class="w-28 shrink-0 opacity-80">
-                  {{ t('overlay.rpmRedline') }}
-                </div>
-                <ChipSelect
-                  v-model="rpmGroup"
-                  chip-class="rounded-full"
-                  :items="rpmGroups"
-                  :item-label="(g: unknown) => String(g)"
-                  :chip-label="(g: unknown) => String(g)"
-                />
-                <CarSelector
-                  v-model="rpmCar"
-                  :group="rpmGroup"
-                  dropdown-placement="right"
-                  chip-class="border border-[rgb(var(--mdui-color-outline-variant))]"
-                />
-                <mdui-text-field
-                  class="rpm-input w-28 shrink-0 cursor-text h-[46px]"
-                  type="number"
-                  :value="String(rpmRedline)"
-                  :disabled="!rpmCarKey"
-                  :key="rpmCarKey || 'none'"
-                  @change="onRedlineChange($event)"
-                  variant="outlined"
-                ></mdui-text-field>
-                <div class="text-sm opacity-60">rpm</div>
-              </div>
-
               <!-- 「Delta 条」：显示数据（整圈 / Sector） -->
               <!-- 排行榜：展示靠前 / 前后排名的行数（1~5）→ 与上面的「缩放」等设置行同构，滑杆左边缘对齐 -->
-              <div v-if="previewItem.widget === 'leaderboard'" class="flex flex-row items-center gap-6">
-                <div class="flex flex-row items-center gap-3">
-                  <div class="w-28 shrink-0 opacity-80">{{ $t('settings.leaderboardAhead') }}</div>
-                  <mdui-slider
-                    class="w-20"
-                    :value="leaderboardAhead"
-                    :min="1"
-                    :step="1"
-                    :max="5"
-                    @input="onLeaderboardAhead($event.target.value)"
-                    nolabel
-                  ></mdui-slider>
-                  <span class="w-5 text-center font-bold">{{ leaderboardAhead }}</span>
-                </div>
-                <div class="flex flex-row items-center gap-3">
-                  <div class="w-28 shrink-0 opacity-80">{{ $t('settings.leaderboardBehind') }}</div>
-                  <mdui-slider
-                    class="w-20"
-                    :value="leaderboardBehind"
-                    :min="1"
-                    :step="1"
-                    :max="5"
-                    @input="onLeaderboardBehind($event.target.value)"
-                    nolabel
-                  ></mdui-slider>
-                  <span class="w-5 text-center font-bold">{{ leaderboardBehind }}</span>
-                </div>
-              </div>
-                <div
-                v-if="previewItem.widget === 'deltaBar'"
-                class="flex flex-row items-center gap-3"
-              >
-                <div class="w-28 shrink-0 opacity-80">
-                  {{ t('overlay.displayData') }}
-                </div>
-                <ChipSelect
-                  v-model="deltaMode"
-                  chip-class="rounded-full"
-                  :items="deltaModes"
-                  :item-label="(m: unknown) => t('overlay.' + (m === 'sector' ? 'deltaModeSector' : 'deltaModeLap'))"
-                  :chip-label="(m: unknown) => t('overlay.' + (m === 'sector' ? 'deltaModeSector' : 'deltaModeLap'))"
-                />
-              </div>
-
               <div class="flex flex-row items-center gap-3">
                 <div class="w-28 shrink-0 opacity-80">
                   {{ t('overlay.layer') }}
@@ -852,5 +967,9 @@ onBeforeUnmount(() => {
 .rpm-input::part(container) {
   border-radius: 999px;
   background: rgb(var(--mdui-color-on-secondary));
+}
+/* 所有设置项（含组件专属）宽度统一 min(100%, 850px)；预览卡片保持满宽 */
+.settings-col > div:not(.preview-card) {
+  width: min(100%, 850px);
 }
 </style>

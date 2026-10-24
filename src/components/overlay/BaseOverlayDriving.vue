@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { onTelemetrySample, useTelemetry } from '@/overlay/telemetry'
 
 // ---------------------------------------------------------------------------
-// 行驶状态：油门/刹车曲线 + 刹车/油门开度槽 + 车速/挡位/转速/转向
+// 行驶状态：油门/刹车曲线 + 刹车/油门开度槽 + 转向条
 //
 // 数据来自 ACC 共享内存 Physics（官方示例 SharedFileOut.h，`#pragma pack(4)`）：
 //   gas / brake ∈ [0,1]（官方 PDF："from -0 to 1.0"）
 //   steerAngle ∈ [-1,1]（官方 PDF："from -1.0 to 1.0"，所以直接 ×100 就是百分比）
-//   speedKmh、rpms、gear（AC 惯例：0=R、1=N、2..=1 挡..）
 //   tc(204) / abs(252)：**是否正在介入** 的 0/1 标志（不是档位，档位在 Graphic 1268/1280）
 // 介入色：TC 介入时油门槽与油门曲线那段由绿线性过渡到黄；ABS 介入时刹车槽与刹车曲线那段由红过渡到蓝。
 // 图表横轴固定 **6 秒**（按时间映射，不是按样本数）；遥测停更时画面自动冻结在最后一帧。
@@ -18,12 +17,24 @@ import { onTelemetrySample, useTelemetry } from '@/overlay/telemetry'
 // ---------------------------------------------------------------------------
 
 defineOptions({ inheritAttrs: false })
-defineProps<{ item: OverlayItem }>()
+const props = defineProps<{ item: OverlayItem }>()
 
 const tm = useTelemetry()
 
 /** 图表横轴时间窗：按需求固定 6 秒（按时间而不是样本数——主进程会丢掉内容没变的帧，样本率并不恒定） */
-const CHART_WINDOW_MS = 6000
+/** 图表**默认**时间窗口（流速 1.00x 时就是 6 秒）*/
+const BASE_WINDOW_MS = 6000
+/**
+ * 图表流速（组件设置页里调，0.25~1.50，默认 1.00）。
+ * **越大 = 滚动越快 = 窗口越短**：1.50x → 4 秒，0.25x → 24 秒。
+ */
+const chartSpeed = computed(() => {
+  const v = Number((props.item?.props as { chartSpeed?: number } | undefined)?.chartSpeed)
+  if (!Number.isFinite(v) || v <= 0) return 1
+  return Math.min(1.5, Math.max(0.25, v))
+})
+/** 实际时间窗口 = 默认窗口 ÷ 流速 */
+const CHART_WINDOW_MS = computed(() => BASE_WINDOW_MS / chartSpeed.value)
 /** 曲线线宽（按需求固定 4px），并且不做任何平滑 */
 const CHART_LINE_WIDTH = 4
 
@@ -77,29 +88,6 @@ const brakeColor = (abs: number) => mixRgb(BRAKE_RGB, BRAKE_ABS_RGB, quantize(ab
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 
-/**
- * 转速为 0 → 图表区正中闪烁 "ENGINE OFF"（红底白字加粗圆角矩形）。
- * 闪烁周期 0.5s（半周期 500ms 切换显隐）；只有收到过数据（active）才判定，避免停更时误报。
- */
-const ENGINE_OFF_BLINK_MS = 500
-const engineOff = computed(() => tm.active && Math.round(tm.rpms) === 0)
-const engineBadgeOn = ref(false)
-let engineTimer: number | undefined
-watch(
-  engineOff,
-  on => {
-    if (engineTimer != null) {
-      window.clearInterval(engineTimer)
-      engineTimer = undefined
-    }
-    engineBadgeOn.value = on
-    if (!on) return
-    engineTimer = window.setInterval(() => {
-      engineBadgeOn.value = !engineBadgeOn.value
-    }, ENGINE_OFF_BLINK_MS)
-  },
-  { immediate: true },
-)
 /** 只保留 6 秒窗口内的样本；右边缘用"最后一个样本的时间"，所以停更时画面自动冻结 */
 const samples: ChartSample[] = []
 let rafId = 0
@@ -135,7 +123,7 @@ function drawChart() {
 
   // 横轴 = 6 秒：最新样本贴右边缘，越旧越靠左（按时间映射，样本疏密不影响）
   const lastT = samples[count - 1].t
-  const xAt = (t: number) => w - ((lastT - t) / CHART_WINDOW_MS) * w
+  const xAt = (t: number) => w - ((lastT - t) / CHART_WINDOW_MS.value) * w
   /**
    * 纵向绘制区内缩半个线宽：否则 v=1 时线的中心落在 y=0，4px 的线会被画布边缘裁掉一半
    * （0% 同理，只剩 2px）。内缩后 100% 也能看到完整线宽，0.5 仍正好落在中线上。
@@ -206,9 +194,57 @@ function scheduleDraw() {
 
 let unsubSample: (() => void) | undefined
 
+// ---------------------------------------------------------------------------
+// 面板预览兜底：管理面板里没有真实样本流（fillTelemetryPreview 只给静态快照），
+// 曲线会一直空着。挂载后 500ms 内一个样本都没来 → 用合成数据把整窗填满，
+// 油门/刹车/转向都在动，方便用户在设置页看流速/配色效果。
+// 一旦收到真实样本就立刻停掉。
+// ---------------------------------------------------------------------------
+let synthDelay: ReturnType<typeof setTimeout> | null = null
+
+/** 按时间生成一帧"像那么回事"的输入值（0..1）*/
+function synthAt(t: number, phase0: number): { gas: number; brake: number; steer: number } {
+  const ph = (t - phase0) / 1000
+  const gas = 0.5 + 0.45 * Math.sin(ph * 1.9)
+  const brakeRaw = Math.sin(ph * 0.85 + 1.1)
+  // 只在半周期的一小段踩下去（像入弯），其余为 0
+  const brake = brakeRaw > 0.45 ? Math.min(1, (brakeRaw - 0.45) * 2.2) : 0
+  const steer = Math.sin(ph * 1.3 + 0.4) * 0.85
+  return {
+    gas: Math.max(0, Math.min(1, gas)),
+    brake: Math.max(0, Math.min(1, brake)),
+    steer: Math.max(-1, Math.min(1, steer)),
+  }
+}
+
+function stopSynthetic() {
+  if (synthDelay) {
+    clearTimeout(synthDelay)
+    synthDelay = null
+  }
+}
+
+function startSynthetic() {
+  const now = performance.now()
+  const windowMs = CHART_WINDOW_MS.value
+  const step = 33 // ≈30Hz
+  const phase0 = now - windowMs
+  // 先把整窗填满（否则要等 6 秒才铺满）
+  samples.length = 0
+  for (let tt = now - windowMs; tt <= now; tt += step) {
+    const v = synthAt(tt, phase0)
+    samples.push({ t: tt, gas: v.gas, brake: v.brake, steer: v.steer, tc: 0, abs: 0 })
+  }
+  // 说明：**只预填、不滚动** —— 面板预览要求曲线固定不动（用户要求），
+  // 真实覆盖层里样本会持续进来，走的是上面的 onTelemetrySample，跟这里无关。
+  scheduleDraw()
+}
+
 onMounted(() => {
   // 曲线要逐个样本画，不能走 Vue 的批处理（否则会丢样本）
   unsubSample = onTelemetrySample(snapshot => {
+    // 一旦有真实样本，就停掉合成数据（预览兜底只负责"根本收不到样本"的情况）
+    stopSynthetic()
     // 停更时主进程不再推数据；万一收到 active:false 也不清空曲线，保持最后一帧
     if (!snapshot.active) return
     const t = performance.now()
@@ -221,44 +257,33 @@ onMounted(() => {
       abs: snapshot.abs,
     })
     // 丢掉 6 秒窗口外的样本（多留一个，保证折线接到左边缘）
-    const cutoff = t - CHART_WINDOW_MS
+    const cutoff = t - CHART_WINDOW_MS.value
     while (samples.length > 1 && samples[1].t < cutoff) samples.shift()
     scheduleDraw()
   })
   scheduleDraw()
+  // 预览兜底：500ms 还没有任何样本 → 用合成数据填满
+  synthDelay = setTimeout(() => {
+    synthDelay = null
+    if (samples.length === 0) startSynthetic()
+  }, 500)
 })
 
 onBeforeUnmount(() => {
-  if (engineTimer != null) {
-    window.clearInterval(engineTimer)
-    engineTimer = undefined
-  }
   unsubSample?.()
+  stopSynthetic()
   if (rafId) window.cancelAnimationFrame(rafId)
 })
 
-// ---------- 读数 ----------
+// ---------- 开度槽 / 转向条 ----------
 
 const hasData = computed(() => tm.active)
 const gasPct = computed(() => Math.round(tm.gas * 100))
 const brakePct = computed(() => Math.round(tm.brake * 100))
 
-/** TC / ABS 是否正在介入（Physics 204 / 252）——决定开度槽用不用介入色（按比例过渡） */
-const tcActive = computed(() => hasData.value && tm.tc > 0)
-const absActive = computed(() => hasData.value && tm.abs > 0)
 /** 开度槽颜色：按介入值线性过渡（0 → 绿/红，1 → 黄/蓝） */
 const gasSlotColor = computed(() => gasColor(hasData.value ? tm.tc : 0))
 const brakeSlotColor = computed(() => brakeColor(hasData.value ? tm.abs : 0))
-
-/** 限速器开启（Physics 248 = 1）：右下角转速位置改成 PIT LIMIT 提示，转速直接藏掉（用户要求） */
-const pitLimiterOn = computed(() => hasData.value && tm.pitLimiterOn === 1)
-
-const speedText = computed(() =>
-  hasData.value ? String(Math.round(tm.speedKmh)) : '--',
-)
-const rpmText = computed(() =>
-  hasData.value ? String(Math.round(tm.rpms)) : '--',
-)
 
 /** steerAngle 是 -1..1 的归一化输入 → 直接就是百分比 */
 const steerPct = computed(() =>
@@ -280,60 +305,40 @@ const steerFillStyle = computed(() => {
   const half = `${Math.abs(pct) / 2}%`
   return pct > 0 ? { top: '50%', height: half } : { bottom: '50%', height: half }
 })
-
-/** gear：AC 惯例 0=R、1=N、2..=1 挡.. */
-const gearText = computed(() => {
-  if (!hasData.value) return '--'
-  const gear = tm.gear
-  if (gear === 0) return 'R'
-  if (gear === 1) return 'N'
-  if (gear >= 2) return String(gear - 1)
-  return '--'
-})
 </script>
 
 <template>
   <BaseOverlayTemplate v-bind="$attrs" :item="item">
     <div class="driving">
       <!-- 左：油门（绿，TC 介入转黄）/ 刹车（红，ABS 介入转蓝）随实时时间滚动的曲线 -->
-      <div class="chart-box">
-        <canvas ref="canvasRef" class="chart"></canvas>
-        <!-- 转速为 0：图表区正中闪烁 ENGINE OFF -->
-        <div v-if="engineOff && engineBadgeOn" class="engine-off">ENGINE OFF</div>
-      </div>
+      <canvas ref="canvasRef" class="chart"></canvas>
 
-      <!-- 刹车开度槽（ABS 介入时按比例由红转蓝；刻度数字已去掉，曲线里的 50% 参考线保留） -->
-      <div class="slot">
-        <div
-          class="fill"
-          :style="{ height: `${brakePct}%`, backgroundColor: brakeSlotColor }"
-        ></div>
+      <!-- 刹车开度槽：上方数字是当前百分比（不带 % 号），槽本身的高度 = 图表高度 − 字高 -->
+      <div class="slot-col">
+        <div class="pct" :class="{ 'is-zero': brakePct === 0 }">{{ brakePct }}</div>
+        <div class="slot">
+          <div
+            class="fill"
+            :style="{ height: `${brakePct}%`, backgroundColor: brakeSlotColor }"
+          ></div>
+        </div>
       </div>
 
       <!-- 油门开度槽（TC 介入时按比例由绿转黄） -->
-      <div class="slot">
-        <div
-          class="fill"
-          :style="{ height: `${gasPct}%`, backgroundColor: gasSlotColor }"
-        ></div>
+      <div class="slot-col">
+        <div class="pct" :class="{ 'is-zero': gasPct === 0 }">{{ gasPct }}</div>
+        <div class="slot">
+          <div
+            class="fill"
+            :style="{ height: `${gasPct}%`, backgroundColor: gasSlotColor }"
+          ></div>
+        </div>
       </div>
 
       <!-- 转向条：竖的（高度与两个开度槽一致），贴着开度槽右边；以中线为基准，
            向上填 = 往左打、向下填 = 往右打（曲线同理） -->
       <div class="steer-slot">
         <div class="steer-fill" :style="steerFillStyle"></div>
-      </div>
-
-      <!-- 右：纵向排列 车速 / 挡位 / 转速（整体靠左紧凑些，但保持右对齐） -->
-      <div class="readouts">
-        <div class="line">
-          <span class="val speed">{{ speedText }}</span>
-        </div>
-        <div class="gear">{{ gearText }}</div>
-        <div class="line">
-          <span v-if="!pitLimiterOn" class="val rpm">{{ rpmText }}</span>
-        <span v-else class="pit-limit">PIT<br />LIMIT</span>
-        </div>
       </div>
     </div>
   </BaseOverlayTemplate>
@@ -353,33 +358,7 @@ const gearText = computed(() => {
   -webkit-font-smoothing: antialiased;
 }
 
-/* 图表区容器：给 ENGINE OFF 角标提供定位基准（保持原来由 canvas 承担的 flex 占位职责） */
-.chart-box {
-  position: relative;
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: stretch;
-}
-
-/* ENGINE OFF 角标：红底白字加粗圆角矩形，居中于图表区 */
-.engine-off {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  padding: 4px 12px;
-  border-radius: 8px;
-  background: #ef4444;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.55);
-  pointer-events: none;
-}
-
+/* 曲线画布：占满剩余宽度 */
 .chart {
   flex: 1;
   min-width: 0;
@@ -387,12 +366,38 @@ const gearText = computed(() => {
   display: block;
 }
 
-/* 0-100 刻度已按要求去掉 */
+/* 每个开度槽一列：上面是当前百分比数字，下面才是槽 —— 字高 + 槽高 = 图表高度 */
+.slot-col {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  min-height: 0;
+}
+/* 百分比数字：0-100，不带 % 号；高度固定，好让槽高 = 100% − 这一行 */
+/* 开度为 0 时数字变灰（用户要求）*/
+.pct.is-zero { color: #9ca3af; }
+
+.pct {
+  flex: none;
+  font-size: 11px;
+  /* 加粗，但字号不变（用户要求）*/
+  font-weight: 700;
+  line-height: 13px;
+  height: 13px;
+  color: #fff;
+  text-align: center;
+  white-space: nowrap;
+}
 
 .slot {
-  flex: none;
+  flex: 1 1 auto;
+  min-height: 0;
   position: relative;
-  width: 18px;
+  /* 宽度刚好等于最宽的 "100"（11px 加粗约 20px，留 2px 余量）*/
+  width: 22px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 3px;
@@ -404,58 +409,10 @@ const gearText = computed(() => {
   left: 0;
   right: 0;
   bottom: 0;
+  /* 样本可能是 10Hz（受「遥测窗流畅度」影响），补一个短过渡让槽看起来是连续动的 */
+  transition: height 90ms linear;
 }
 
-.readouts {
-  flex: none;
-  /* 把横向转向条挪走之后，读数块收窄、靠左紧凑一些（数字仍右对齐） */
-  width: 62px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: stretch;
-  text-align: right;
-}
-.line {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 3px;
-}
-.val {
-  line-height: 1;
-}
-/* 车速：最大最醒目 */
-.val.speed {
-  font-size: 23px;
-  font-weight: 700;
-}
-/* 转速：不加粗、比车速小 */
-/* 限速提示：黄底黑字、两行右对齐，占的正是转速那一格 */
-.pit-limit {
-  display: inline-block;
-  background: #facc15;
-  color: #000000;
-  border-radius: 4px;
-  padding: 2px 6px;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: 0.5px;
-  text-align: right;
-  white-space: nowrap;
-}
-.val.rpm {
-  font-size: 14px;
-  font-weight: 400;
-  opacity: 0.9;
-}
-.gear {
-  font-size: 42px;
-  font-weight: 700;
-  line-height: 1;
-  text-align: right;
-}
 /* 竖向转向条：宽度沿用原来横条的粗细（4px），高度与两个开度槽一致（一起被拉伸） */
 .steer-slot {
   flex: none;
@@ -471,5 +428,7 @@ const gearText = computed(() => {
   right: 0;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.85);
+  /* 同上：转向条也补短过渡 */
+  transition: top 90ms linear, height 90ms linear;
 }
 </style>

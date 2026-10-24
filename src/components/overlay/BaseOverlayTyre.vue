@@ -9,6 +9,8 @@ import { flashProgress } from '@/overlay/flash'
 // ---------------------------------------------------------------------------
 // 轮胎（竖版）：左右两条竖着的圆角矩形 = 左右轮胎
 //   · 矩形底色 = 胎温色带（50 蓝 → 88 绿 → 99 黄 → 110 红），压暗一点让白字可读
+//   · 胎温 ≥100℃：胎温数字加红色圆角底；胎压越界（干胎 <26.3 或 >27.6，
+//     雨胎 <29.0 或 >32.0）：胎压数字加红色圆角底
 //   · 胎温白字叠在矩形上方；前轮胎压显示在矩形上方、后轮在下方（无单位）
 //   · 前后轴各自的横向中间：两个细长方块 = 两条刹车片温度（各自按自身温度上色），
 //     组平均温度显示在一侧、padLife 百分比显示在另一侧（定标：实测新车 29 = 100%）
@@ -150,6 +152,34 @@ const rearPad = computed(() => groupPadLife(REAR))
 /** DRY / WET：看胎种名里有没有 wet（Graphic tyreCompound，偏移 176） */
 const isWet = computed(() => (tm.compound || '').toLowerCase().includes('wet'))
 
+// ---------- 越界红底（用户定口径）----------
+/** 胎温达到该值（℃）时数字加红底 */
+const TYRE_TEMP_BAD = 100
+/** 干胎（含胎种未知时的兜底）胎压合理区间（psi），出界加红底 */
+const PSI_DRY_MIN = 26.3
+const PSI_DRY_MAX = 27.6
+/** 雨胎胎压合理区间（psi） */
+const PSI_WET_MIN = 29.0
+const PSI_WET_MAX = 32.0
+
+/** 胎温 ≥100℃：该轮的胎温数字要加红色圆角底 */
+const tempBad = computed(() =>
+  [0, 1, 2, 3].map(
+    i => hasData.value && (tm.tyreCoreTemp?.[i] ?? -Infinity) >= TYRE_TEMP_BAD,
+  ),
+)
+/** 胎压越界（干胎 26.3~27.6 / 雨胎 29.0~32.0，区间外）：该轮胎压数字加红色圆角底 */
+const pressureBad = computed(() =>
+  [0, 1, 2, 3].map(i => {
+    if (!hasData.value) return false
+    const v = tm.tyrePressure?.[i]
+    if (typeof v !== 'number' || !Number.isFinite(v)) return false
+    return isWet.value
+      ? v < PSI_WET_MIN || v > PSI_WET_MAX
+      : v < PSI_DRY_MIN || v > PSI_DRY_MAX
+  }),
+)
+
 /**
  * 胎种 + 胎套编号：形如 `DRY 3`。
  * ⚠️ 雨胎时游戏里 `currentTyreSet` 恒为 0（雨胎没有编号可言），所以只显示 `WET`、不带数字。
@@ -280,11 +310,19 @@ onBeforeUnmount(() => {
 <template>
   <BaseOverlayTemplate v-bind="$attrs" :item="item">
     <div class="tyres">
-      <!-- 前轴：胎压在矩形上方（受冲击时数字由红渐变回白色） -->
-      <div class="pressure is-fl" :style="{ color: pressureColor(0) }">
+      <!-- 前轴：胎压在矩形上方（受冲击时数字由红渐变回白色；越界时加红色圆角底） -->
+      <div
+        class="pressure is-fl"
+        :class="{ 'is-bad': pressureBad[0] }"
+        :style="{ color: pressureColor(0) }"
+      >
         {{ pressures[0] }}
       </div>
-      <div class="pressure is-fr" :style="{ color: pressureColor(1) }">
+      <div
+        class="pressure is-fr"
+        :class="{ 'is-bad': pressureBad[1] }"
+        :style="{ color: pressureColor(1) }"
+      >
         {{ pressures[1] }}
       </div>
 
@@ -292,7 +330,7 @@ onBeforeUnmount(() => {
       <div class="tyre-cell is-fl">
         <div class="slip"><div class="slip-fill" :style="slipFillStyle(0)"></div></div>
         <div class="tyre" :style="tyreFillStyle(0)">
-          <span class="temp">{{ tyreTemps[0] }}</span>
+          <span class="temp" :class="{ 'is-bad': tempBad[0] }">{{ tyreTemps[0] }}</span>
           <!-- 冲击掉压：红色圆角覆盖（连胎温一起盖住），先满红 0.5s 再用 1s 渐隐 -->
           <div class="impact" :style="{ opacity: impactOpacity(0) }"></div>
         </div>
@@ -302,7 +340,7 @@ onBeforeUnmount(() => {
       <div class="tyre-cell is-fr">
         <div class="slip"><div class="slip-fill" :style="slipFillStyle(1)"></div></div>
         <div class="tyre" :style="tyreFillStyle(1)">
-          <span class="temp">{{ tyreTemps[1] }}</span>
+          <span class="temp" :class="{ 'is-bad': tempBad[1] }">{{ tyreTemps[1] }}</span>
           <div class="impact" :style="{ opacity: impactOpacity(1) }"></div>
         </div>
         <div class="loss is-front">{{ impactText[1] }}</div>
@@ -332,7 +370,7 @@ onBeforeUnmount(() => {
       <div class="tyre-cell is-rl">
         <div class="slip"><div class="slip-fill" :style="slipFillStyle(2)"></div></div>
         <div class="tyre" :style="tyreFillStyle(2)">
-          <span class="temp">{{ tyreTemps[2] }}</span>
+          <span class="temp" :class="{ 'is-bad': tempBad[2] }">{{ tyreTemps[2] }}</span>
           <div class="impact" :style="{ opacity: impactOpacity(2) }"></div>
         </div>
         <!-- 累计掉压（后轮矩形上方） -->
@@ -341,7 +379,7 @@ onBeforeUnmount(() => {
       <div class="tyre-cell is-rr">
         <div class="slip"><div class="slip-fill" :style="slipFillStyle(3)"></div></div>
         <div class="tyre" :style="tyreFillStyle(3)">
-          <span class="temp">{{ tyreTemps[3] }}</span>
+          <span class="temp" :class="{ 'is-bad': tempBad[3] }">{{ tyreTemps[3] }}</span>
           <div class="impact" :style="{ opacity: impactOpacity(3) }"></div>
         </div>
         <div class="loss is-rear">{{ impactText[3] }}</div>
@@ -361,10 +399,18 @@ onBeforeUnmount(() => {
         <div class="group-temp">{{ groupBrakeTemp(REAR) }}</div>
       </div>
 
-      <div class="pressure is-rl" :style="{ color: pressureColor(2) }">
+      <div
+        class="pressure is-rl"
+        :class="{ 'is-bad': pressureBad[2] }"
+        :style="{ color: pressureColor(2) }"
+      >
         {{ pressures[2] }}
       </div>
-      <div class="pressure is-rr" :style="{ color: pressureColor(3) }">
+      <div
+        class="pressure is-rr"
+        :class="{ 'is-bad': pressureBad[3] }"
+        :style="{ color: pressureColor(3) }"
+      >
         {{ pressures[3] }}
       </div>
     </div>
@@ -472,13 +518,20 @@ onBeforeUnmount(() => {
 .temp {
   position: absolute;
   top: 5px;
-  left: 0;
-  right: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
   text-align: center;
   font-size: 19px;
   font-weight: 700;
   color: #fff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+/* 胎温 ≥100℃：数字加红色圆角底 */
+.temp.is-bad {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #ef4444;
 }
 
 .pressure {
@@ -487,6 +540,15 @@ onBeforeUnmount(() => {
   font-weight: 600;
   line-height: 1.2;
   opacity: 0.92;
+}
+/* 胎压越界：数字加红色圆角底（缩到内容宽并保持居中，免得整列变红） */
+.pressure.is-bad {
+  justify-self: center;
+  width: max-content;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #ef4444;
+  opacity: 1;
 }
 
 /* 冲击掉压命中瞬间的红色圆角覆盖：盖住整块矩形（含胎温数字），0.6s 渐隐 */

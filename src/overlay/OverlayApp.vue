@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { translate } from '@/i18n'
 import { getWidget } from './registry'
+import { OVERLAY_ITEMS_KEY } from './overlayItems'
 import type { OverlayItem, RenderOverlayPayload } from './types'
 
 // ---------------------------------------------------------------------------
@@ -16,8 +18,12 @@ import type { OverlayItem, RenderOverlayPayload } from './types'
 // ---------------------------------------------------------------------------
 
 const items = ref<OverlayItem[]>([])
+// 让组件能读到「别的实例」的数据（如「挡位」读「转速灯」的红线配置）；预览态没有宿主，inject 为 null
+provide(OVERLAY_ITEMS_KEY, items)
 const displayWidth = ref(0)
 const displayHeight = ref(0)
+/** 常显模式：所有组件渲染成"黑底 + 黄描边 + 组件名"的占位样式（见 BaseOverlayTemplate） */
+const displacement = ref(false)
 /** 光标压住的未锁定组件：显示控制条并允许交互 */
 const activeId = ref<string | null>(null)
 /** 光标压住的任意组件（含已锁定）：仅用于给出「已锁定」的提示 */
@@ -30,8 +36,11 @@ let unsubHover: (() => void) | undefined
 
 const renderList = computed(() =>
   items.value
-    .map(item => ({ item, widget: getWidget(item.widget) }))
-    .filter(row => !!row.widget),
+    .map(item => {
+      const widget = getWidget(item.widget)
+      return widget ? { item, widget, name: translate(widget.nameKey) } : null
+    })
+    .filter(row => !!row),
 )
 
 function apply(payload: RenderOverlayPayload) {
@@ -41,6 +50,7 @@ function apply(payload: RenderOverlayPayload) {
   items.value = payload.items || []
   displayWidth.value = payload.displayWidth
   displayHeight.value = payload.displayHeight
+  displacement.value = payload.displacement === true
 }
 
 async function load() {
@@ -101,6 +111,8 @@ onBeforeUnmount(() => {
       :display-height="displayHeight"
       :active="activeId === row.item.id"
       :hint="hintId === row.item.id"
+      :displacement-mode="displacement"
+      :widget-name="row.name"
       @commit="onCommit(row.item)"
       @busy="onBusy(row.item, $event)"
     />

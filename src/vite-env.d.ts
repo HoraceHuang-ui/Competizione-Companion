@@ -105,9 +105,11 @@ interface Window {
       | {
           scope: 'main'
           enabled: boolean
-          /** 游戏暂停 / 无数据时是否隐藏全部遥测窗（默认开启） */
+          /** 游戏暂停/无数据时是否隐藏全部遥测窗（默认开启） */
           hideWhenPaused: boolean
-          /** 当前是否判定为"游戏暂停 / 无数据" */
+          /** 常显模式（默认关闭） */
+          displacement: boolean
+          /** 当前是否判定为"游戏暂停/无数据" */
           paused: boolean
           items: import('./overlay/types').OverlayItem[]
           displays: import('./overlay/types').OverlayDisplayInfo[]
@@ -118,6 +120,8 @@ interface Window {
           displayWidth: number
           displayHeight: number
           enabled: boolean
+          /** 常显模式：组件渲染成占位样式 */
+          displacement: boolean
           items: import('./overlay/types').OverlayItem[]
         }
     >
@@ -138,6 +142,8 @@ interface Window {
     setEnabled: (enabled: boolean) => Promise<any>
     /** 游戏暂停 / 无数据时是否隐藏全部遥测窗（默认开启） */
     setHideWhenPaused: (hide: boolean) => Promise<any>
+    /** 常显模式：所有遥测窗渲染成"黑底 + 黄描边 + 组件名"占位样式（默认关闭） */
+    setDisplacement: (on: boolean) => Promise<any>
     /** 遥测窗流畅度（0.3~1.0）：同时缩放读取/推送/rAF 频率 */
     setSmoothness: (value: number) => Promise<{ smoothness: number }>
     setAllLocked: (locked: boolean) => Promise<any>
@@ -278,7 +284,7 @@ interface Window {
           bestLapMs: number | null
           lastLapMs: number | null
           gapMs: number | null
-          gapKind: 'segments' | 'ahead' | 'bestLap' | null
+          gapKind: 'ahead' | 'bestLap' | null
           lapsDelta: number
           isMe: boolean; inPit?: boolean
         }>

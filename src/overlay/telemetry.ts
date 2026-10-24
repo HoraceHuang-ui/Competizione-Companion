@@ -109,6 +109,9 @@ export interface TelemetryState {
   rainIntensityIn30min: number | null
   /** TC 档位（Graphic 1268，0..N）—— 不是 Physics 204 的"是否介入" */
   tcLevel: number | null
+  engineMap: number | null
+  tcCut: number | null
+  brakeBias: number | null
   /** ABS 档位（Graphic 1280，0..N） */
   absLevel: number | null
   /** 当前圈与最快圈的 delta（Graphic 1360，ms 绝对值）；符号看 deltaPositive */
@@ -145,6 +148,8 @@ export interface TelemetryState {
   trackMeters: number | null
   /** 赛道 id（广播 TRACK_DATA；查进站损失表用） */
   trackId: number | null
+  /** 我自己的赛道进度 0..1（广播 splinePosition，30Hz）*/
+  splinePosition: number | null
   /** 停车辅助（主进程算好，渲染侧只负责画） */
   pitAssist: {
     box: { x: number; y: number } | null
@@ -164,6 +169,10 @@ export interface TelemetryState {
   }
   /** 我进行中那一圈是否已无效（广播实时信号） */
   currentLapInvalid: boolean | null
+  /** 最快圈的三段用时（ms，按段序；null = 广播没连上或没有最快圈）——「分段计时」组件用 */
+  sectorBest: number[] | null
+  /** 本圈已完成各段用时（ms，按段序；空数组 = 本圈还没完成任何段） */
+  sectorCurrent: number[]
   /** 排行榜（每辆车一行；见 electron/main/acc-broadcast.ts 的 LeaderboardRow） */
   leaderboard: import('./leaderboard').LeaderboardRow[]
   /** 车型名（Static 68，用于推组别 GT3/GT4/GTC/TCX） */
@@ -239,6 +248,9 @@ const state = reactive<TelemetryState>({
   rainIntensityIn10min: null,
   rainIntensityIn30min: null,
   tcLevel: null,
+  engineMap: null,
+  tcCut: null,
+  brakeBias: null,
   absLevel: null,
   deltaLapTimeMs: null,
   playerCarId: null,
@@ -258,9 +270,12 @@ const state = reactive<TelemetryState>({
   carLocation: null,
   smoothness: 0.5,
   trackMeters: null,
+  splinePosition: null,
   trackId: null,
   pitAssist: { box: null, dir: null, heading: null, distanceM: null, pitEntrySpeedKmh: null, leftBox: false, lastPitExitAt: null, source: null, at: null, windowOpen: true, last: null },
   currentLapInvalid: null,
+  sectorBest: null,
+  sectorCurrent: [],
   leaderboard: [],
   carModel: null,
   playerNick: null,
@@ -341,7 +356,8 @@ export const TELEMETRY_PREVIEW: Readonly<TelemetryState> = {
   rpms: 6480,
   gear: 5,
   packetId: 1,
-  tyrePressure: [24.9, 24.9, 23.6, 23.6],
+  tyrePressure: [26.9, 26.8, 26.4, 26.5],
+  // 胎压预览值放在干胎合理区间（26.3~27.6）内，避免管理面板预览常年触发越界红底
   tyreCoreTemp: [82.4, 84.1, 76.2, 77.5],
   brakeTemp: [612, 634, 378, 392],
   compound: 'dry_compound',
@@ -389,6 +405,11 @@ export const TELEMETRY_PREVIEW: Readonly<TelemetryState> = {
   abs: 0,
   // 档位样例：沿用实测这台车的设定
   tcLevel: 6,
+  engineMap: 2,
+  tcCut: 6,
+  // 预览用**原始量级**（0..1）：实际显示会按 (值 − 0.14) × 100 换算，
+// 0.710 → 57.0。之前这里填了百分比 57.2，换算后变成 5706.0（踩过）。
+brakeBias: 0.71,
   absLevel: 6,
   // 滑移样例：按刻度 2.00/1.60 给（1.9 红、0.6 白、0.05 近空、1.7 红），预览里四种状态都能看到
   wheelSlip: [1.9, 0.6, 0.05, 1.7],
@@ -417,17 +438,20 @@ export const TELEMETRY_PREVIEW: Readonly<TelemetryState> = {
   smoothness: 0.5,
   trackMeters: 4005, // 预览样例：瓦伦西亚长度
   trackId: 24, // 预览样例：瓦伦西亚
+  splinePosition: 0.42,
   currentLapInvalid: false,
-  // 秒差：正赛现在是**分段跨线**实测（`gapKind: 'segments'`）；段表给不出时为 null → 界面 `--`。
+  sectorBest: [25_120, 28_480, 28_737],
+  sectorCurrent: [24_980, 28_614],
+  // 秒差：正赛现在是**分段跨线**实测（`gapKind: 'acc'`）；段表给不出时为 null → 界面 `--`。
   // `lapsDelta` 有符号：正 = 对方领先我 N 圈（他套我）→ `+N L`；负 = 我领先对方 → `-N L`。
   leaderboard: [
-    { carEntryId: 2, carId: 12, raceNumber: 45, driverName: 'Marco Rossi', position: 1, bestLapMs: 105337, lastLapMs: 106112, gapMs: 2150, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false, group: 'GT4' },
-    { carEntryId: 3, carId: 32, raceNumber: 77, driverName: 'Luca Bianchi', position: 2, bestLapMs: 105980, lastLapMs: 106540, gapMs: 1620, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false, group: 'GTC' },
-    { carEntryId: 8, carId: 24, raceNumber: 9, driverName: 'Anna Verdi', position: 3, bestLapMs: 106120, lastLapMs: 106870, gapMs: 1230, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false, group: 'TCX' },
-    { carEntryId: 4, carId: 20, raceNumber: 8, driverName: 'Paolo Neri', position: 4, bestLapMs: 106334, lastLapMs: 107112, gapMs: 610, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false, group: 'GT2' },
+    { carEntryId: 2, carId: 12, raceNumber: 45, driverName: 'Marco Rossi', position: 1, bestLapMs: 105337, lastLapMs: 106112, gapMs: 2150, gapKind: 'acc', lapsDelta: 0, isMe: false , inPit: false, group: 'GT4' },
+    { carEntryId: 3, carId: 32, raceNumber: 77, driverName: 'Luca Bianchi', position: 2, bestLapMs: 105980, lastLapMs: 106540, gapMs: 1620, gapKind: 'acc', lapsDelta: 0, isMe: false , inPit: false, group: 'GTC' },
+    { carEntryId: 8, carId: 24, raceNumber: 9, driverName: 'Anna Verdi', position: 3, bestLapMs: 106120, lastLapMs: 106870, gapMs: 1230, gapKind: 'acc', lapsDelta: 0, isMe: false , inPit: false, group: 'TCX' },
+    { carEntryId: 4, carId: 20, raceNumber: 8, driverName: 'Paolo Neri', position: 4, bestLapMs: 106334, lastLapMs: 107112, gapMs: 610, gapKind: 'acc', lapsDelta: 0, isMe: false , inPit: false, group: 'GT2' },
     { carEntryId: 5, carId: 33, raceNumber: 404, driverName: 'Horace Huang', position: 5, bestLapMs: 106552, lastLapMs: 107880, gapMs: null, gapKind: null, lapsDelta: 0, isMe: true , inPit: false },
-    { carEntryId: 6, carId: 31, raceNumber: 12, driverName: 'Giulia Fontana', position: 6, bestLapMs: 107001, lastLapMs: 108220, gapMs: -380, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false },
-    { carEntryId: 7, carId: 30, raceNumber: 21, driverName: 'Sara Conti', position: 7, bestLapMs: 107620, lastLapMs: 109004, gapMs: -920, gapKind: 'segments', lapsDelta: 0, isMe: false , inPit: false, group: 'GT3' },
+    { carEntryId: 6, carId: 31, raceNumber: 12, driverName: 'Giulia Fontana', position: 6, bestLapMs: 107001, lastLapMs: 108220, gapMs: -380, gapKind: 'acc', lapsDelta: 0, isMe: false , inPit: false },
+    { carEntryId: 7, carId: 30, raceNumber: 21, driverName: 'Sara Conti', position: 7, bestLapMs: 107620, lastLapMs: 109004, gapMs: -920, gapKind: 'acc', lapsDelta: 0, isMe: false , inPit: false, group: 'GT3' },
     // 一辆**已经被我套圈**的车：秒差不再有意义，改由 `lapsDelta` 显示 `-1 L`（绿色）
     { carEntryId: 9, carId: 25, raceNumber: 63, driverName: 'Bruno Galli', position: 8, bestLapMs: 108110, lastLapMs: 109560, gapMs: null, gapKind: null, lapsDelta: -1, isMe: false , inPit: false },
   ],
@@ -454,6 +478,8 @@ function cloneSample(): TelemetryState {
       ? [...TELEMETRY_PREVIEW.suspensionDamage]
       : null,
     wheelSlip: TELEMETRY_PREVIEW.wheelSlip ? [...TELEMETRY_PREVIEW.wheelSlip] : null,
+    sectorBest: TELEMETRY_PREVIEW.sectorBest ? [...TELEMETRY_PREVIEW.sectorBest] : null,
+    sectorCurrent: [...TELEMETRY_PREVIEW.sectorCurrent],
   }
 }
 

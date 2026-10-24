@@ -162,7 +162,14 @@ const entrySpeedClass = computed(() => {
       <!-- 俯视图：**车固定居中朝上**；车位框（含左右边界白色延长线）按 位移+旋转 画 -->
       <div class="pa-pad">
         <div class="pa-ring"></div>
-        <div v-if="near" class="pa-box" :style="boxStyle"></div>
+        <div v-if="near" class="pa-box" :style="boxStyle">
+          <!-- 进站引导带（车位框的子元素，跟随框旋转）："下方" = 车驶来的一侧（−dir）。
+               框高正好 5m（BOX_LEN_M），所以每条 height:100% = 5m，top:100/200/300% = 框边下方 0/5/10m 起。
+               由近到远：红（贴框，宽 3 倍车位）→ 黄（宽 2 倍）→ 绿（宽 1 倍），各 5m。 -->
+          <div class="pa-zone is-red"></div>
+          <div class="pa-zone is-yellow"></div>
+          <div class="pa-zone is-green"></div>
+        </div>
         <!-- 车位左右边界的延长线：独立元素，一进维修区就显示 -->
         <span
           v-for="line in edgeLines"
@@ -222,6 +229,34 @@ const entrySpeedClass = computed(() => {
   border-radius: 4px;
   background: rgba(250, 204, 21, 0.14);
   box-shadow: 0 0 8px rgba(250, 204, 21, 0.35);
+}
+/* 进站引导带：挂在车位框下方（框局部坐标的"下" = 车驶来的一侧），跟随框一起旋转。
+   宽度按车位宽的倍数（红 3 倍 / 黄 2 倍 / 绿 1 倍），长度各 5m（= 框高，见模板注释）。 */
+/* 三个缓冲区（红/黄/绿）宽度统一 100%：与车位同宽，不再做成梯形 */
+.pa-zone {
+  position: absolute;
+  left: 50%;
+  height: 100%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+}
+.pa-zone.is-red {
+  top: 100%;
+  width: 100%;
+  background: rgba(239, 68, 68, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.55);
+}
+.pa-zone.is-yellow {
+  top: 200%;
+  width: 100%;
+  background: rgba(250, 204, 21, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.55);
+}
+.pa-zone.is-green {
+  top: 300%;
+  width: 100%;
+  background: rgba(34, 197, 94, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.55);
 }
 /* 车：固定在正中、朝上 */
 .pa-car {

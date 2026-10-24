@@ -69,6 +69,13 @@ export interface OverlayState {
    * 所以回到赛道后每个遥测窗都会原样（显隐 + 方位）恢复。
    */
   hideWhenPaused: boolean
+  /**
+   * 「常显模式」（总设置开关，默认关闭）：打开后所有遥测窗不显示遥测内容，
+   * 统一渲染成"半透明黑底（70%）+ 4px 黄色描边 + 组件名"，方便纯摆位。
+   * 期间**无视**"游戏未运行 / 暂停隐藏"的窗口抑制（否则游戏没开就没法摆了）；
+   * 只影响渲染，items 的坐标 / 显隐 / 透明度等一个字段都不动，关闭后一切照旧。
+   */
+  displacement: boolean
   items: OverlayItem[]
 }
 
@@ -100,7 +107,7 @@ interface OverlayEntry {
   /** 渲染层正在拖动 / 缩放：期间强制保持可交互 */
   busy: boolean
 }
-let state: OverlayState = { enabled: true, hideWhenPaused: true, items: [] }
+let state: OverlayState = { enabled: true, hideWhenPaused: true, displacement: false, items: [] }
 /** 遥测侧判定的"游戏暂停 / 没有数据"（运行时状态，不落盘） */
 let gamePaused = false
 /** ACC 进程是否在运行（游戏没运行时**无条件**隐藏遥测窗，不受 hideWhenPaused 约束）。初值 false：先隐藏，等探测确认游戏在运行再显示（避免启动瞬间闪一下） */
@@ -200,6 +207,16 @@ const LEGACY_DEFAULT_SIZES: Record<
     { from: [300, 84], to: [476, 212] },
     { from: [330, 140], to: [476, 212] },
   ],
+  // 刹车点：圆形组件整体缩到 80%（140 → 112），老实例一起跟上
+  brakePoint: [{ from: [140, 140], to: [112, 112] }],
+  // 仪表：内容实际约 658×198，旧的 560×150 / 620×180 装不下（右侧被裁），统一迁到新尺寸
+  // 输入：整体高度缩到 85%（给开度槽上方的百分比数字腾地方后的最终高度）
+  driving: [{ from: [420, 140], to: [420, 119] }],
+  dash: [
+    { from: [560, 150], to: [660, 200] },
+    { from: [620, 180], to: [660, 200] },
+    { from: [660, 200], to: [660, 184] },
+  ],
 }
 
 function migrateDefaultSize(item: OverlayItem) {
@@ -270,6 +287,8 @@ function loadState() {
       enabled: raw?.enabled !== false,
       // 默认开启：老配置文件里没有这个字段时也按开启处理
       hideWhenPaused: raw?.hideWhenPaused !== false,
+      // 常显模式默认关闭
+      displacement: raw?.displacement === true,
       items: Array.isArray(raw?.items)
         ? raw.items.map(sanitizeItem).filter(Boolean)
         : [],
@@ -279,6 +298,7 @@ function loadState() {
     state = {
       enabled: true,
       hideWhenPaused: true,
+      displacement: false,
       items: [createItem({ widget: 'test' })],
     }
   }
@@ -525,9 +545,14 @@ function createOverlayWindow(displayId: number) {
     backgroundColor: '#00000000',
     roundedCorners: false,
     webPreferences: {
+      // 「刹车点」的提示音靠 Web Audio 现场合成：覆盖层窗口没有用户手势，
+      // 而 Chromium 默认要求手势才允许出声 → 这里显式放开（否则 AudioContext 一直是 suspended）
+      autoplayPolicy: 'no-user-gesture-required',
       preload: hostOptions.preload,
-      // 不设 backgroundThrottling:false —— 覆盖层窗口一直可见且置顶，不会被判为 occluded；
-      // 真不可见时（暂停销毁窗口那套）让它正常降频更省资源。
+      // **关掉后台节流**：Chromium 判定窗口"被遮挡"时会把 requestAnimationFrame 降到 1Hz，
+      // 表现就是「输入」窗的曲线和开度槽几乎不动，而纯文字的窗看起来正常（它们不靠 rAF）。
+      // 覆盖层一直是置顶可见的，关掉这个节流的代价很小；暂停时窗口本来就会被销毁。
+      backgroundThrottling: false,
     },
   })
 
@@ -631,6 +656,8 @@ export function getOverlayWindows(): BrowserWindow[] {
  * 所以回到赛道时每个遥测窗的显隐、坐标、层级都会原样回来。
  */
 function isSuppressed() {
+  // 常显模式优先于一切抑制：摆位时（多半游戏没开 / 暂停中）也要看到每个遥测窗
+  if (state.displacement) return false
   // 游戏没运行 → 无条件隐藏（用户要求：不受「游戏暂停时隐藏遥测窗」开关影响）
   if (!accRunning) return true
   return state.hideWhenPaused && gamePaused
@@ -745,6 +772,8 @@ function mainPayload() {
     enabled: state.enabled,
     /** 游戏暂停/无数据时是否隐藏全部遥测窗（设置项，默认开启） */
     hideWhenPaused: state.hideWhenPaused,
+    /** 常显模式（设置项，默认关闭） */
+    displacement: state.displacement,
     /** 当前是否判定为"游戏暂停/无数据"（面板可据此给出提示） */
     paused: isSuppressed(),
     items: state.items.map(cloneItem),
@@ -762,6 +791,8 @@ function overlayPayload(entry: OverlayEntry) {
     displayWidth: bounds?.width ?? 0,
     displayHeight: bounds?.height ?? 0,
     enabled: state.enabled,
+    /** 常显模式：覆盖层据此把组件渲染成"黑底 + 黄描边 + 组件名"的占位样式 */
+    displacement: state.displacement,
     items: visibleItemsFor(entry.displayId),
   }
 }
@@ -861,6 +892,14 @@ function registerIpc() {
     return mainPayload()
   })
 
+  // 常显模式：打开期间无视"游戏未运行 / 暂停"的窗口抑制（broadcast → syncWindows 会重建窗口）
+  ipcMain.handle('overlay:setDisplacement', (_event, on: boolean) => {
+    state.displacement = on === true
+    console.log(`[overlay] 常显模式：${state.displacement ? '开启' : '关闭'}`)
+    broadcast()
+    return mainPayload()
+  })
+
   ipcMain.handle('overlay:setAllLocked', (_event, locked: boolean) => {
     for (const item of state.items) item.locked = locked === true
     // 强制锁定的组件不受"全部解锁"影响
@@ -896,22 +935,12 @@ function registerShortcuts() {
     }
   }
 
-  // 锁定后组件完全穿透，悬浮不出控制条，只能靠外部入口（Ctrl+Alt+L）**切换**锁定/解锁：
-  // 优先解锁光标下那个（主进程本来就知道光标压着谁），光标不在任何组件上时解锁全部兜底
+  // 锁定后组件完全穿透，悬浮不出控制条，只能靠外部入口（Ctrl+Alt+L）**切换**锁定/解锁。
+  // 用户要求：**一律全部**切换，不再区分"光标压着哪个组件"。
   bind('CommandOrControl+Alt+L', () => {
-    let target: OverlayItem | null = null
-    for (const entry of entries.values()) {
-      if (!entry.hintId) continue
-      target = state.items.find(item => item.id === entry.hintId) || null
-      if (target) break
-    }
-    if (target) {
-      target.locked = !target.locked
-    } else {
-      // 切换：全部已锁 → 全解锁；否则 → 全部锁定
-        const allLocked = state.items.length > 0 && state.items.every(item => item.locked)
-        for (const item of state.items) item.locked = !allLocked
-    }
+    // 切换：全部已锁 → 全解锁；否则 → 全部锁定
+    const allLocked = state.items.length > 0 && state.items.every(item => item.locked)
+    for (const item of state.items) item.locked = !allLocked
     // 强制锁定的组件（全屏刹车）解锁后立刻掰回来 —— 快捷键也解不开
     for (const item of state.items) applyForcedSettings(item, displayBoundsFor(item.displayId))
     broadcast()

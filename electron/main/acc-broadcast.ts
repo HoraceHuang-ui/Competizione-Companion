@@ -19,41 +19,16 @@
  * 注册失败（密码不匹配 / 游戏没开广播）时周期性重试，游戏重启后自动接上。
  */
 import dgram from 'node:dgram'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { onPitAssistCarUpdate, setPitAssistPlayerId, setPitAssistTrack } from './pit-assist'
 import { ensureBroadcastConfig, type BroadcastConfigResult } from './acc-broadcast-config'
-import {
-  GAP_SEGMENTS,
-  GAP_SEGMENTS_LONG,
-  setGapSegments,
-  advanceSegTable,
-  compareRaceOrder,
-  createSegTable,
-  gapFromSegTable,
-  raceOrderOf,
-  resetSegTable,
-  signedLapDelta,
-  syncSegLap,
-  type SegTable,
-} from './gap-segments'
 // 车型 id → 组别：直接用项目自带的车型库（顶层键就是 GT3/GT4/GTC/TCX，每台车有 `id`）。
 // 该文件是渲染侧的纯数据 JS 模块，这里为了在广播侧反查组别而直接引用（esbuild 会打进主进程包）。
 // @ts-ignore -- 纯数据模块，无类型声明（渲染侧的 @/utils/carData 声明不覆盖主进程的相对路径引用）
 import carData from '../../src/utils/carData.js'
 
-/**
- * 是否是"超长圈"赛道（纽北）：用赛道名或长度判定。
- * 用户明确要求**不做比例计算**：纽北 120 段，其它赛道一律 30 段。
- */
-function isLongTrack(track: { trackName?: string; trackMeters?: number } | null): boolean {
-  if (!track) return false
-  const name = String(track.trackName ?? '')
-  // ⚠️ 「纽南」GP 也叫 nurburgring —— 只按名字匹配会把 5.1km 的 GP 误判成超长圈（用户实测提醒）。
-  //    所以名字只认"明确的长赛道字样"：nordschleife / schleife / 24h。
-  //    实测（2026-10，共享内存 Static @134 = wchar[33]）纽北的短名是 **nurburgring_24h**。
-  if (/nordschleife|schleife|24h/i.test(name)) return true
-  // 主判据：赛道长度。纽北（24h 布局）≈25.3km、纽北单圈≈20.8km，而任何常规赛道都远小于 15km
-  return typeof track.trackMeters === 'number' && track.trackMeters > 15000
-}
 
 /** 车型 id → 组别（实测广播的 carId 就是 carData 的 id：32=ferrari_296_gt3、33=huracan_gt3_evo2） */
 const GROUP_BY_CAR_ID: Map<number, string> = (() => {
@@ -118,7 +93,7 @@ export const ENTRY_LIST_REFRESH_MS = 1_500
  * ⚠️ 它**故意不受**设置里的「遥测窗流畅度」影响：那个设置只缩放读取器轮询与推送频率，
  *    这里改的是 ACC 的发包间隔（会是所有车的报文一起变密，ACC 负担更大）。
  */
-export const UPDATE_INTERVAL_MS = 100
+export const UPDATE_INTERVAL_MS = 33
 
 /**
  * `TRACK_DATA` 的续订间隔。赛道数据整场不变，本来请求一次就够；但"注册成功那一刻"游戏可能
@@ -177,20 +152,25 @@ export interface BroadcastCarUpdate {
   lastLapInvalid: boolean | null
   /** **进行中那一圈**是否已被判无效（尾部第三个 Lap 的 isInvalid）—— 正赛里的实时无效圈信号 */
   currentLapInvalid: boolean | null
+  /** 最快圈的三段用时（ms，按段序；0 = 该段未知）——「分段计时」组件用 */
+  bestLapSplitsMs: number[] | null
+  /** 本圈已完成各段用时（ms，按段序）——「分段计时」组件用 */
+  currentLapSplitsMs: number[] | null
   /**
    * 收到这条更新的时刻（`Date.now()`）。用来剔除**上一场残留的车**：
    * 实测换场次后 `state.cars` 里旧车的 position 还在，会把"组别内名次"算成 24（真实是 10）、
    * 组别车数算成 51（真实 21）。纯函数里不设它（视为"新鲜"）。
    */
   at?: number
+  /** ACC 返回的秒差（REALTIME_CAR_UPDATE 的 delta i32 @34）*/
+  accDeltaMs: number
 }
 
 /**
- * `state.cars` 里实际存的东西：实时行 + 收到时刻 + **分段跨线表**（秒差用，见 `gap-segments.ts`）。
+ * `state.cars` 里实际存的东西：实时行 + 收到时刻（分段跨线表已按用户要求移除）。
  * 表跟着实时行一起走 —— 每收到一帧就推进一次（250ms），比按排行榜的 0.5s 刷新推进精确得多。
  */
 export interface TrackedCarUpdate extends BroadcastCarUpdate {
-  seg: SegTable
 }
 
 /** 报名表里的一辆车（含车号 / 车型 id / 每位车手的评级与短名） */
@@ -596,6 +576,11 @@ export function parseRealtimeUpdate(buf: Buffer): RealtimeUpdate | null {
 /** 一个 Lap 结构（SDK：`lapTimeMs i32, carIndex u16, driverIndex u16, splitsCount u8, splits i32×n, isInvalid u8, isValidForBest u8, isOutlap u8, isInlap u8`），实测 25 字节（3 个 split） */
 export interface LapInfo {
   lapTimeMs: number
+  /**
+   * 各段（Sector）用时（ms，按段序）。长度 = splitsCount：最快圈/上一圈是 3；
+   * 进行中圈只带**已完成**的段（刚过线时是 0）。某段的原始值无效（≤0 / INT_MAX 哨兵）时存 0。
+   */
+  splitsMs: number[]
   isInvalid: boolean
   isValidForBest: boolean
   isOutlap: boolean
@@ -623,10 +608,17 @@ export function parseLapAt(buf: Buffer, base: number, minLapMs = 30_000, require
   // 圈速合理性：0（没成绩）或 30s~10min 之外都不可信
   // minLapMs = 0 用于"进行中那一圈"：刚过线时它是部分圈速（可能只有零点几秒）
   if (!noTime && (lapTimeMs < minLapMs || lapTimeMs > 600_000)) return null
+  // 各段用时（splits 紧跟在 splitsCount 之后；无效原始值 ≤0 / INT_MAX 存 0）
+  const splitsMs: number[] = []
+  for (let i = 0; i < splitsCount; i++) {
+    const raw = buf.readInt32LE(base + 9 + i * 4)
+    splitsMs.push(raw > 0 && raw !== LAP_TIME_SENTINEL ? raw : 0)
+  }
   const flags = base + 9 + splitsCount * 4
   return {
     lap: {
       lapTimeMs,
+      splitsMs,
       isInvalid: buf.readUInt8(flags) !== 0,
       isValidForBest: buf.readUInt8(flags + 1) !== 0,
       isOutlap: buf.readUInt8(flags + 2) !== 0,
@@ -679,6 +671,8 @@ export function parseRealtimeCarUpdate(buf: Buffer): BroadcastCarUpdate | null {
     const position = buf.readUInt16LE(22)
     const cupPosition = buf.readUInt16LE(24)
     const laps = buf.readUInt16LE(32)
+    // ACC 自己返回的秒差（i32 @34，紧跟 laps(@32 u16) 之后；在三个 Lap 结构之前，位置固定）
+    const accDeltaMs = buf.length >= 38 ? buf.readInt32LE(34) : 0
     // SDK 布局里 carLocation 在 @19（0=Unknown 1=Track 2=Pitlane 3=PitEntry 4=PitExit）
     const carLocation = buf.length > 19 ? buf.readUInt8(19) : 0
     if (position > 500 || cupPosition > 500 || laps > 100000 || kmh > 1000) return null
@@ -705,6 +699,7 @@ export function parseRealtimeCarUpdate(buf: Buffer): BroadcastCarUpdate | null {
       laps,
       kmh,
       carLocation,
+      accDeltaMs,
       trackPosition,
       splinePosition,
       bestLapMs: lapInfo?.best && lapInfo.best.lapTimeMs > 0 ? lapInfo.best.lapTimeMs : null,
@@ -712,6 +707,8 @@ export function parseRealtimeCarUpdate(buf: Buffer): BroadcastCarUpdate | null {
       lastLapMs: lapInfo?.last && lapInfo.last.lapTimeMs > 0 ? lapInfo.last.lapTimeMs : null,
       lastLapInvalid: lapInfo?.last ? lapInfo.last.isInvalid : null,
       currentLapInvalid: lapInfo?.current ? lapInfo.current.isInvalid : null,
+      bestLapSplitsMs: lapInfo?.best ? lapInfo.best.splitsMs : null,
+      currentLapSplitsMs: lapInfo?.current ? lapInfo.current.splitsMs : null,
     }
   } catch {
     return null
@@ -811,7 +808,30 @@ const state: BroadcastState = {
   registerAttempts: 0,
 }
 
-let log: (message: string) => void = message => console.log(message)
+// [临时诊断 v4] 实测：模块加载阶段的 console.log 能进终端，但主进程**启动之后**的
+// console.log 一律不再被转发（进程活着、回调在跑、reader 子进程在运行，唯独日志消失）。
+// 所以本模块全部日志同时落到文件，绕开 console。用完即删。
+const DIAG_LOG_FILE = path.join(os.tmpdir(), 'cc-broadcast-diag.log')
+function teeLog(message: string) {
+  console.log(message)
+  try {
+    fs.appendFileSync(DIAG_LOG_FILE, new Date().toISOString().slice(11, 23) + ' ' + message + '\n')
+  } catch {
+    // 写文件失败就只剩 console，不再处理
+  }
+}
+
+let log: (message: string) => void = teeLog
+
+// ---------------------------------------------------------------------------
+// [临时诊断] 广播收发速率计数（排查"场上有人时游戏掉帧"，用完即删）。
+// 发包在 sendSocket 里累加；文件底部的定时器每秒打一行差分（ASCII，防 GBK 终端吃字节）。
+// ---------------------------------------------------------------------------
+let diagTxCount = 0
+let diagLastRx: BroadcastState['packets'] = {
+  result: 0, realtime: 0, car: 0, entryList: 0, entryCar: 0, track: 0, event: 0, other: 0,
+}
+let diagLastTx = 0
 
 function buildString(value: string): Buffer {
   const body = Buffer.from(value, 'utf8')
@@ -836,6 +856,7 @@ function sendSocket(buffer: Buffer) {
   const socket = state.socket
   const config = state.config
   if (!socket || !config) return
+  diagTxCount++
   socket.send(buffer, config.port, '127.0.0.1', error => {
     if (error) log(`[broadcast] 发送失败：${error.message}`)
   })
@@ -1144,32 +1165,18 @@ export interface LeaderboardRow {
   carId: number
   raceNumber: number | null
   driverName: string
-  /**
-   * 名次（1 起；未知时 9999 排最后）。
-   * ⚠️ **正赛里这是我们自己按"跨线顺序"算出来的名次，不是游戏广播的名次**；
-   *    其他节（排位/练习）仍然是游戏广播的名次。
-   */
+  /** 名次（1 起；未知时 9999 排最后）—— 直接采用游戏广播的名次 */
   position: number
   bestLapMs: number | null
   lastLapMs: number | null
   /**
-   * 最后一列"秒差"（用户规则，**以本人为基准**）：
-   *   · **正赛**：**分段跨线**（一圈 30 段，跨段界线那一刻实测，见 `gap-segments.ts`）。
-   *     **严格口径**：给不出就是 null → 界面 `--`。给不出 = **差一整圈以上**（被套圈/套别人圈，
-   *     界面走 `+N Lap`）或**还没有共同跨过的段界**（发车头几秒、刚换圈那一拍）。
-   *     ⚠️ "前车刚冲线、我还差一点冲线"**不是**给不出 —— 那时两车圈数差 1 但只差几秒，
-   *     照常显示（同圈判据是**绝对跨线序号**，不是圈数相等）。
-   *   · **其他节（排位/自由练习等）**：该车最快圈与**我的最快圈**的差（直接相减）—— 原样未改
-   *   · 本人 / 算不出来 → null（界面显示 `--`）
+   * 秒差（ms）。**分段跨线机制已按用户要求整体移除**（不再监测跨线时刻、不再建段表、不再计算），
+   * 主进程恒填 null；排行榜组件也已删掉这一列的显示。字段保留只为兼容既有类型与预览数据。
    */
   gapMs: number | null
-  /** 秒差来源（`segments` = 分段跨线实测；`bestLap` = 圈速之差）。`ahead` 是历史遗留的进度差估算，正赛已不用 */
-  gapKind: 'segments' | 'ahead' | 'bestLap' | null
-  /**
-   * **有符号圈差**：正 = 对方领先我 N 圈（他套我）；负 = 我领先对方 N 圈（我套他）。
-   * ⚠️ 判定要"圈数计数器 + 赛道进度"**互相印证**（见 `gap-segments.ts` 的 `signedLapDelta`）——
-   * 只看计数器会被"前车刚冲线"骗到（那时圈数差 1，实际只差几秒）。界面据此显示 `+N Lap` / `-N Lap`。
-   */
+  /** 秒差来源。机制已移除，恒为 null（字段保留兼容） */
+  gapKind: 'acc' | 'ahead' | 'bestLap' | null
+  /** 有符号圈差。段表移除后不再计算，恒为 0（字段保留兼容） */
   lapsDelta: number
   isMe: boolean
   /** 该车手当前是否在维修区（广播 carLocation ≥ 2：Pitlane / PitEntry / PitExit）—— 行末显示 P 标 */
@@ -1217,8 +1224,8 @@ export function getLeaderboard(
   const rows: Array<
     LeaderboardRow & {
       progress: number
+      accDeltaMs: number
       laps: number
-      seg: SegTable | null
       /** 广播给的名次：正赛里只用于"还没跨过段界时"的相对顺序，**不再是最终名次** */
       bcastPos: number
     }
@@ -1248,6 +1255,7 @@ export function getLeaderboard(
       gapMs: null,
       gapKind: null,
       lapsDelta: 0,
+      accDeltaMs: update.accDeltaMs,
       isMe: isMeId(carEntryId),
       inPit: update.carLocation >= 2,
     // 组别（GT3/GT4/GTC/TCX）来自项目车型库；画左侧标记用
@@ -1255,105 +1263,69 @@ export function getLeaderboard(
     group: entry ? (carGroupOfId(entry.carId) ?? 'GT2') : null,
       progress: (isMeId(carEntryId) && myCompletedLaps != null ? myCompletedLaps : update.laps) + spline,
       laps: isMeId(carEntryId) && myCompletedLaps != null ? myCompletedLaps : update.laps,
-      seg: update.seg ?? null,
     })
   }
-  const isRace = state.sessionType === SESSION_TYPE_RACE
   /**
-   * 排序 + 名次：
-   *   · **正赛**：**完全不看游戏广播的名次**，按**跨线顺序**排 —— 圈数多者前 → 本圈跨过的段界靠后者前
-   *     → 同一条段界上**先跨者**前（跨线时刻是实测）。排完把 `position` **改写成新名次**（界面显示的就是它）。
-   *     本圈还没跨过任何段界的车（发车头几秒、刚换圈那一拍、换赛节后）排在"有跨线记录的车"之后，
-   *     它们之间沿用广播名次的相对顺序 —— 所以发车瞬间整列还是发车顺序，随着一辆辆跨过第一条段界，
-   *     名次自然过渡到跨线顺序。
-   *   · **其他节（排位/练习）**：**保持原样** —— 按广播名次排序，一个字都没动。
+   * 排序 + 秒差（用户要求：**完全按游戏广播**，不再自己算名次）。
+   *   · 名次：直接用广播的 `position`（正赛、排位、练习一视同仁）
+   *   · 秒差：广播给的 `delta` 是"与下一名的差距"，所以要从我这一侧**逐级累加**，
+   *     例如我是 P3、P2 的 delta=+2s、P1 的 delta=+1s → P2 显示 +2s、P1 显示 **+3s**
+   *   · 圈差：圈数直接相减；差整圈时秒差显示 `null`（界面显示 ±N L）
+   *   · 排位/练习：秒差用"与本人最快圈之差"（广播没有可比基准）
    */
-  if (isRace) {
-    const orderOf = (r: (typeof rows)[number]) => (r.seg ? raceOrderOf(r.seg) : null)
-    rows.sort((a, b) => {
-      const oa = orderOf(a)
-      const ob = orderOf(b)
-      if (oa && ob) return compareRaceOrder(oa, ob) || a.bcastPos - b.bcastPos
-      if (oa) return -1
-      if (ob) return 1
-      return a.bcastPos - b.bcastPos
-    })
-    rows.forEach((row, index) => {
-      row.position = index + 1
-    })
-  } else {
-    rows.sort((a, b) => a.position - b.position)
-  }
+  rows.sort((a, b) => a.position - b.position)
 
-  /**
-   * 最后一列（用户规则，**以本人为基准**）：
-   *   · 本人 → null（界面显示 `--`）
-   *   · 排在我**前面**的车 → **正数**（界面 `+xx.xx` 橙色）
-   *   · 排在我**后面**的车 → **负数**（界面 `-xx.xx` 绿色）
-   * 正赛数值来源：**分段跨线**（30 段，跨段界线那一刻实测）优先，退回进度差 × 参考圈速的估算。
-   * 直接用"与我的差"而不是逐格累加，避免误差沿链条叠加。
-   */
   const meRow = rows.find(r => r.isMe)
-  /**
-   * 我自己的分段表按**共享内存的绝对圈数**向前对齐：广播给我那行的 `laps` 实测可能一直卡在 0，
-   * 那样我的表会跟别人的"圈"对不上（两人永远"不同圈" → 秒差恒为 `--`）。
-   * ⚠️ 只往**前**对齐（共享内存更靠前才动）、且只在差 ≥1 圈时动 —— 否则跨线那一拍的圈数抖动
-   * 会每 0.5s 清一次表（两套圈数在跨线瞬间本来就可能差 1）。
-   */
-  if (meRow && myCompletedLaps != null) {
-    const mine = state.cars.get(meRow.carEntryId)?.seg
-    if (mine && myCompletedLaps - mine.lap >= 1) syncSegLap(mine, myCompletedLaps)
-  }
   if (meRow) {
-    for (const row of rows) {
+    const myIdx = rows.indexOf(meRow)
+    /** 每辆车的原始 delta（正 = 与后一名的差距；拿不到就是 null）*/
+    const rawDelta = rows.map(r => (Number.isFinite(r.accDeltaMs) ? r.accDeltaMs : null))
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]
       if (row.isMe) continue
-      const ahead = row.position < meRow.position
       if (isRace) {
-        /**
-         * ① **圈差（有符号）**：正 = 对方领先我 N 圈（他套我）→ 界面 `+N Lap`；
-         *    负 = 我领先对方（我套他）→ 界面 `-N Lap`。判定必须"计数器 + 进度"互相印证，
-         *    否则"前车刚冲线、我还差一点"会被误判成差一圈（那时其实只差几秒）。
-         */
-        row.lapsDelta = signedLapDelta({
-          meLaps: meRow.laps,
-          meProgress: meRow.progress,
-          otherLaps: row.laps,
-          otherProgress: row.progress,
-        })
-        /**
-         * ② **差整圈就不显示秒差**（`null`，交给上面的 `lapsDelta` 显示 `±N Lap`）——
-         *    这时候"同一地点两个时刻之差"算出来是 ≈ −(一圈时间 − 实际间隔) 那种大数（例如
-         *    我贴着落后一圈的车时 −85.00），看着像故障；而且它还会随我在哪一段来回跳。
-         */
+        // 圈差：圈数直接相减（我方用共享内存的绝对圈数，避免广播那行卡在 0）
+        row.lapsDelta = row.laps - meRow.laps
         if (row.lapsDelta !== 0) {
           row.gapMs = null
           row.gapKind = null
           continue
         }
-        /**
-         * ③ 同一圈才用**分段跨线**算秒差（双方都跨过的最近一条段界线上的时刻差）。
-         * ⚠️ **严格口径（用户要求）**：段表给不出就是 `null`（界面 `--`），**不再退回估算值**；
-         *   给不出只指"**还没有共同跨过的段界**"（发车头几秒、刚换圈那一拍）。
-         *   ⚠️ **注意别用"已完成圈数相等"当同圈判据**（踩过）：前车刚冲线、我还差一点冲线时圈数会差 1，
-         *   但我们只差几秒 —— 那种情况必须照常算（`gapFromSegTable` 内部用**绝对跨线序号**判断）。
-         *   正负号是**测出来的**（对方更早跨过同一点 = 他在前 = 正数）。
-         */
-        const segGap = row.seg && meRow.seg ? gapFromSegTable(meRow.seg, row.seg) : null
-        row.gapMs = segGap
-        row.gapKind = segGap == null ? null : 'segments'
+        // 秒差：把中间每一个名次的 delta 串起来累加（我前面取正、我后面取负）
+        let sum = 0
+        let ok = true
+        if (i < myIdx) {
+          for (let k = i; k < myIdx; k++) {
+            const v = rawDelta[k]
+            if (v == null) {
+              ok = false
+              break
+            }
+            sum += v
+          }
+        } else {
+          for (let k = myIdx; k < i; k++) {
+            const v = rawDelta[k]
+            if (v == null) {
+              ok = false
+              break
+            }
+            sum -= v
+          }
+        }
+        row.gapMs = ok ? sum : null
+        row.gapKind = ok ? 'acc' : null
       } else {
-        // 排位/练习：与本人最快圈的差（直接相减取绝对值；谁快谁"在前面"由名次决定）
+        // 排位/练习：与本人最快圈的差（直接相减取绝对值，谁快谁在前由广播名次决定）
         if (row.bestLapMs == null || meRow.bestLapMs == null) continue
         const magnitude = Math.abs(row.bestLapMs - meRow.bestLapMs)
-        row.gapMs = ahead ? magnitude : -magnitude
+        row.gapMs = row.position < meRow.position ? magnitude : -magnitude
         row.gapKind = 'bestLap'
       }
     }
   }
 
-  const out: LeaderboardRow[] = rows.map(
-    ({ progress: _p, laps: _l, seg: _sg, bcastPos: _b, ...rest }) => rest,
-  )
+  const out: LeaderboardRow[] = rows.map(({ progress: _p, laps: _l, bcastPos: _b, accDeltaMs: _d, ...rest }) => rest)
   leaderboardCache = { at: now, rows: out }
   return out
 }
@@ -1382,6 +1354,21 @@ export function getBroadcastStatus() {
  * 拿不到、或值不像话（`valid` 为假：赛道名乱码 / 长度不在 500~30000 m）时返回 null ——
  * 调用方别拿旧赛道的长度算新赛道的 spline。（`getBroadcastStatus()` 里仍能看到原始解析结果，便于排障。）
  */
+/**
+ * **我自己**的赛道进度（0..1）。来源：广播 `REALTIME_CAR_UPDATE` 的 `splinePosition`（f32 @28）。
+ * 「刹车点」用它算"距刹车点还有多少米"；刷新率 = `UPDATE_INTERVAL_MS`（30Hz ≈ 33ms）。
+ * 拿不到（还没收到我这辆车的实时行 / focusedCarIndex 未知）→ null。
+ */
+export function getMySplinePosition(): number | null {
+  // focusedCarIndex 由 REALTIME_UPDATE 给出（= 我自己的车）；用安全访问避免结构变更就编译不过
+  const idx = (state as unknown as { focusedCarIndex?: number | null }).focusedCarIndex
+  if (idx == null) return null
+  const car = state.cars.get(idx)
+  if (!car) return null
+  const v = car.splinePosition
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? v : null
+}
+
 export function getTrackInfo(): TrackDataPacket | null {
   return state.track && state.track.valid ? state.track : null
 }
@@ -1421,8 +1408,6 @@ function handleMessage(buffer: Buffer) {
         // 换赛节（可能同时换了赛道）→ 立刻重取一次赛道数据（1s 节流，REALTIME_UPDATE 是 250ms 一条）
         if (rt.sessionIndex !== state.sessionIndex) {
           state.sessionIndex = rt.sessionIndex
-          // 新赛节 = 圈数从头开始：把所有人的分段跨线表清掉（否则残留旧赛节的圈号，跨车永远"不同圈"）
-          for (const car of state.cars.values()) resetSegTable(car.seg)
           if (Date.now() - state.lastTrackRequestAt > 1000) sendRequestTrackData()
         }
       } else logRawOnce(type, buffer, 'REALTIME_UPDATE 解析失败（与 SDK 布局不符）')
@@ -1433,10 +1418,7 @@ function handleMessage(buffer: Buffer) {
       const update = parseRealtimeCarUpdate(buffer)
       if (update) {
         const now = Date.now()
-        // 分段跨线表：跟着这辆车的实时行一起推进（跨段界线的时刻在这里记下来）
-        const seg = state.cars.get(update.carIndex)?.seg ?? createSegTable()
-        advanceSegTable(seg, update.splinePosition, update.laps, now)
-        state.cars.set(update.carIndex, { ...update, at: now, seg })
+        state.cars.set(update.carIndex, { ...update, at: now })
         // 出现"没见过的车"（有人中途加入服务器）→ 立刻重拉一次报名表，
         // 不用等 15s 周期，这样"总车数/组别车数"能马上跟上（2s 节流防刷）
         if (!state.entries.has(update.carIndex) && Date.now() - state.lastEntryListRequestAt > 2000) {
@@ -1464,9 +1446,10 @@ function handleMessage(buffer: Buffer) {
       }
       state.entryIdByIndex = list.carEntryIds
       state.entryListCount = list.carEntryIds.length
-      // 名单本身已经是全量（SDK：ENTRY_LIST 里就带全部车 id），随后游戏会按 updateInterval
-      // 逐辆推 ENTRY_LIST_CAR；这里只按 SDK 再请求一次全量（`[10][connectionId i32]`，5 字节）
-      sendRequestEntryList()
+      // ⚠️ 这里**不能**再调 sendRequestEntryList()：游戏"每条请求都回一条 ENTRY_LIST"，
+      // 收到即重发会形成请求回环 —— 实测 27 辆车的服务器上放大到我们 2600 请求/s、
+      // 游戏 8000 回包/s，游戏 CPU 被吃光、帧率大跌（2026-10 实测定位）。
+      // 刷新节奏全部交给 entryListTimer（1.5s 一轮）与"发现没见过的车"那条 2s 节流路径。
       break
     }
     case MSG.ENTRY_LIST_CAR: {
@@ -1485,12 +1468,9 @@ function handleMessage(buffer: Buffer) {
       }
       state.track = track
       // 段数随赛道：纽北（超长圈）120 段，其它一律 30；段表要重建（长度变了）
-      setGapSegments(isLongTrack(state.track) ? GAP_SEGMENTS_LONG : GAP_SEGMENTS)
 // 停车辅助的世界坐标是赛道局部坐标 → 换赛道必须清空车位/方向（setPitAssistTrack 内部按 id 去重，
 // 赛道数据每 15s 续订不会误清）
 setPitAssistTrack(track.trackId)
-      // ⚠️ resetSegTable 的签名是 (s: SegTable)：必须逐车传段表，无参调用会 clearAll(undefined) 崩
-      for (const car of state.cars.values()) resetSegTable(car.seg)
       // ⚠️ 只有**指纹变化**才打日志（赛道数据会按 15s 续订，无条件打会刷屏；报名表那次踩过）
       const key = `${track.trackName}|${track.trackId}|${track.trackMeters}|${track.trailingBytes}|${track.cameraNames.length}|${track.hudPages.length}`
       if (state.trackLoggedKey !== key) {
@@ -1568,7 +1548,8 @@ export interface BroadcastOptions {
 /** 启动监听（幂等）：读配置 → 建 socket → 注册 → 周期重试 */
 export function initBroadcast(options: BroadcastOptions = {}): void {
   if (state.socket) return
-  if (options.logger) log = options.logger
+  // [临时诊断 v4] 注入的 logger 被忽略，统一走 teeLog（console + 文件）
+  void options.logger
 
   const documentsDir = options.documentsDir
   if (!documentsDir) {
@@ -1675,6 +1656,33 @@ export function getMyCurrentLapInvalid(localCarEntryId?: number | null): boolean
   return null
 }
 
+/** 「分段计时」组件要的数据：最快圈各段用时 + 本圈已完成各段用时（认车逻辑同上） */
+export interface MySectorInfo {
+  /** 最快圈的三段用时（ms，按段序；null = 没有最快圈 / 尾部结构没解析出来） */
+  bestSplitsMs: number[] | null
+  /** 本圈已完成各段用时（ms，按段序；空数组 = 本圈还没完成任何段） */
+  currentSplitsMs: number[]
+}
+
+export function getMySectorInfo(localCarEntryId?: number | null): MySectorInfo | null {
+  const now = Date.now()
+  const isMe = (id: number) =>
+    (localCarEntryId != null && id === localCarEntryId) ||
+    (state.myEntryId != null && id === state.myEntryId)
+  for (const [carEntryId, update] of state.cars) {
+    if (!isMe(carEntryId)) continue
+    if (update.at != null && now - update.at > STALE_CAR_MS) return null
+    return {
+      bestSplitsMs:
+        update.bestLapSplitsMs && update.bestLapSplitsMs.length > 0
+          ? update.bestLapSplitsMs
+          : null,
+      currentSplitsMs: update.currentLapSplitsMs ?? [],
+    }
+  }
+  return null
+}
+
 // 广播静默看门狗（独立计时器）：见 SILENT_REOPEN_MS 的说明。
 setInterval(() => {
   if (!state.socket) return
@@ -1694,3 +1702,45 @@ setInterval(() => {
   sendRegister()
   sendRequestEntryList()
 }, 2_000)
+
+// [临时诊断 v3] 每秒**无条件**打一行（用完即删）。带墙钟时间 + 事件循环延迟：
+//   · tick 间隔正常 ~1s、lag 小：主进程健康，直接看计数；
+//   · 行与行之间隔好几秒 / lag 几百上千 ms：主进程事件循环被卡死 —— 如果这发生在
+//     "服务器里有其他人"时，就是收发包风暴把主进程打满了（回环假设的直接证据）；
+//   · 连一行都没有（只有启用标记）：定时器从未触发，说明启动后极短时间内事件循环就死了。
+// 计数口径（v2 不变）：el=ENTRY_LIST elc=ENTRY_LIST_CAR tx=我们发出的全部请求包；
+// 正常节奏 el/tx 每秒个位数；el 与 tx 随时间放大到几十上百 = "收到 ENTRY_LIST 即重拉"
+// 的请求回环实锤。速率按"两行之间的真实间隔"归一（被饿死时一行顶好几秒，速率仍然真实）。
+let diagTick = 0
+let diagNextDueAt = Date.now() + 1_000
+let diagLastPrintAt = Date.now()
+setInterval(() => {
+  diagTick++
+  const now = Date.now()
+  const lag = Math.max(0, now - diagNextDueAt)
+  diagNextDueAt = Math.max(diagNextDueAt + 1_000, now)
+  const dt = Math.max(0.1, (now - diagLastPrintAt) / 1000)
+  diagLastPrintAt = now
+  const p = state.packets
+  const prev = diagLastRx
+  const dTx = diagTxCount - diagLastTx
+  const d = (k: keyof typeof p) => p[k] - prev[k]
+  const rate = (n: number) => (n <= 0 ? 0 : Math.round(n / dt))
+  const totalRx =
+    d('result') + d('realtime') + d('car') + d('entryList') + d('entryCar') + d('track') + d('event') + d('other')
+  diagLastRx = { ...p }
+  diagLastTx = diagTxCount
+  const clock = new Date(now).toTimeString().slice(0, 8)
+  const head = `[broadcast diag] ${clock} tick=${diagTick} lag=${lag}ms dt=${dt.toFixed(1)}s`
+  if (totalRx === 0 && dTx === 0) {
+    log(
+      `${head} idle socket=${state.socket ? 'ready' : 'null'} registered=${state.registered} conn=${state.connectionId ?? '-'}`,
+    )
+    return
+  }
+  log(
+    `${head} rx=${rate(totalRx)}/s (rt=${rate(d('realtime'))} car=${rate(d('car'))} el=${rate(d('entryList'))} ` +
+      `elc=${rate(d('entryCar'))}) tx=${rate(dTx)}/s entries=${state.entries.size} cars=${state.cars.size}`,
+  )
+}, 1_000)
+log('[broadcast diag] 诊断已启用（v4）：每秒无条件一行，全部同步写入 ' + DIAG_LOG_FILE)

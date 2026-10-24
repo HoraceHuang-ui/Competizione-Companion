@@ -60,6 +60,13 @@ const props = withDefaults(
      * 「全屏刹车」这类组件自己就是画面内容（红条），基座背景会把它盖成灰的，所以传 false。
      */
     background?: boolean
+    /**
+     * 常显模式（宿主 OverlayApp 以 attrs 下发，经组件的 v-bind="$attrs" 转发到这里）：
+     * 不渲染组件内容，改画"黑底 70% + 4px 黄描边 + 组件名"的占位样式，方便纯摆位。
+     */
+    displacementMode?: boolean
+    /** 常显模式下显示的组件名（已翻译） */
+    widgetName?: string
   }>(),
   {
     displayWidth: 0,
@@ -68,6 +75,8 @@ const props = withDefaults(
     hint: false,
     controls: true,
     background: true,
+    displacementMode: false,
+    widgetName: '',
   },
 )
 
@@ -301,14 +310,25 @@ onBeforeUnmount(() => {
   >
     <!-- 缩放层：背景与内容按设计尺寸排版后整体等比缩放 -->
     <div class="cc-overlay-scaler" :style="scalerStyle">
+      <!-- 常显模式无视 background=false：那六个"内容即画面"的组件（挡位/旗语/Delta/判罚/停车辅助/进站预测）
+           平时不画基座黑底，但占位样式必须每 个窗都一致（黑底 + 黄框 + 名字），所以这里兜底 -->
       <div
-        v-if="background"
+        v-if="background || displacementMode"
         class="cc-overlay-bg"
-        :style="{ backgroundColor: `rgba(0, 0, 0, ${item.opacity})` }"
+        :class="{ 'is-displacement': displacementMode }"
+        :style="{
+          backgroundColor: displacementMode
+            ? 'rgba(0, 0, 0, 0.7)'
+            : `rgba(0, 0, 0, ${item.opacity})`,
+        }"
       ></div>
 
       <div class="cc-overlay-content">
-        <slot />
+        <!-- 常显模式：不渲染任何遥测内容，正中央显示组件名（黄字） -->
+        <div v-if="displacementMode" class="cc-overlay-displacement-name">
+          {{ widgetName }}
+        </div>
+        <slot v-else />
       </div>
     </div>
 
@@ -421,6 +441,28 @@ onBeforeUnmount(() => {
 .cc-overlay-root.is-active .cc-overlay-bg {
   outline: 1px dashed rgba(255, 255, 255, 0.55);
   outline-offset: 0;
+}
+
+/* 常显模式：4px 黄色描边（绝对定位 inset:0 + border，边框画在盒内不会撑出边界） */
+.cc-overlay-bg.is-displacement {
+  border: 4px solid #facc15;
+}
+
+/* 常显模式的组件名：黄色、居中；字号按设计尺寸固定（随 scale 等比缩放） */
+.cc-overlay-displacement-name {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  box-sizing: border-box;
+  color: #facc15;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  white-space: pre-line;
 }
 
 .cc-overlay-content {

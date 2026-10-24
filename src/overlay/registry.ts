@@ -10,10 +10,15 @@ import BaseOverlayFuel from '@/components/overlay/BaseOverlayFuel.vue'
 import BaseOverlayLeaderboard from '@/components/overlay/BaseOverlayLeaderboard.vue'
 import BaseOverlayPenalty from '@/components/overlay/BaseOverlayPenalty.vue'
 import BaseOverlayRpm from '@/components/overlay/BaseOverlayRpm.vue'
+import BaseOverlayGear from '@/components/overlay/BaseOverlayGear.vue'
 import BaseOverlayDeltaBar from '@/components/overlay/BaseOverlayDeltaBar.vue'
 import BaseOverlayPitAssist from '@/components/overlay/BaseOverlayPitAssist.vue'
 import BaseOverlayFlags from '@/components/overlay/BaseOverlayFlags.vue'
 import BaseOverlayPitPredict from '@/components/overlay/BaseOverlayPitPredict.vue'
+import BaseOverlayFastestLap from '@/components/overlay/BaseOverlayFastestLap.vue'
+import BaseOverlayBrakePoint from '@/components/overlay/BaseOverlayBrakePoint.vue'
+import BaseOverlayDash from '@/components/overlay/BaseOverlayDash.vue'
+import BaseOverlaySectorTimes from '@/components/overlay/BaseOverlaySectorTimes.vue'
 import BaseOverlayTest from '@/components/overlay/BaseOverlayTest.vue'
 
 // 遥测窗注册表。
@@ -31,9 +36,16 @@ export interface OverlayWidgetDef {
 
 export const OVERLAY_WIDGETS: OverlayWidgetDef[] = [
   {
+    id: 'sectorTimes',
+    nameKey: 'overlay.widgetSectorTimes',
+    // 两行 × 三个分段盒（上行最快圈分段、下行本圈分段）；盒更宽、留内边距
+    defaultSize: { width: 300, height: 96 },
+    component: BaseOverlaySectorTimes,
+  },
+  {
     id: 'driving',
-    nameKey: 'overlay.widgetDriving',
-    defaultSize: { width: 420, height: 140 },
+    nameKey: 'overlay.widgetInput',
+    defaultSize: { width: 420, height: 119 },
     component: BaseOverlayDriving,
   },
   {
@@ -103,6 +115,13 @@ export const OVERLAY_WIDGETS: OverlayWidgetDef[] = [
     component: BaseOverlayRpm,
   },
   {
+    id: 'gear',
+    nameKey: 'overlay.widgetGear',
+    // 圆形挡位表：圆盘直径 = 盒子短边，转速弧贴圆内侧（10px 线宽）
+    defaultSize: { width: 170, height: 170 },
+    component: BaseOverlayGear,
+  },
+  {
     id: 'deltaBar',
     nameKey: 'overlay.widgetDeltaBar',
     // 400×20 的长条（20:1）+ 下方数值胶囊；左右各留 34px 给满槽时溢出的胶囊
@@ -127,8 +146,29 @@ export const OVERLAY_WIDGETS: OverlayWidgetDef[] = [
     id: 'pitPredict',
     nameKey: 'overlay.widgetPitPredict',
     // 进站预测：四行 = DT / 换胎 / 修车 / 换胎+修车；只在正赛显示
-    defaultSize: { width: 210, height: 112 },
+    defaultSize: { width: 150, height: 130 },
     component: BaseOverlayPitPredict,
+  },
+  {
+    id: 'fastestLap',
+    nameKey: 'overlay.widgetFastestLap',
+    // 全场最快圈：车号 + 厂商 logo + 车手名 + 紫色最快圈速；可设为"仅刷新时显示"
+    defaultSize: { width: 240, height: 44 },
+    component: BaseOverlayFastestLap,
+  },
+  {
+    id: 'brakePoint',
+    nameKey: 'overlay.widgetBrakePoint',
+    // 刹车点：圆形提示，按（赛道, 车型）记录并提示刹车时机
+    defaultSize: { width: 112, height: 112 },
+    component: BaseOverlayBrakePoint,
+  },
+  {
+    id: 'dash',
+    nameKey: 'overlay.widgetDash',
+    // 仪表：三排 + 中央挡位（车号/转速/旗语、燃油、电控、刹车点距离）
+    defaultSize: { width: 660, height: 184 },
+    component: BaseOverlayDash,
   },
   {
     id: 'penalty',

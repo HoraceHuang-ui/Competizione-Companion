@@ -118,8 +118,32 @@ const deltaIsPositive = computed(() => !deltaSign.value.faster)
  *   · `zero`（含"没数据"）：深灰底 + 灰描边 + 灰字，**不带 +/-** —— 用户要求；
  *   · `plus`（更慢）：红；`minus`（更快）：绿。
  */
+/**
+ * 服务器最快圈（取排行榜里所有车 bestLapMs 的最小值）。排行榜每 0.5s 发一次，成本可忽略。
+ */
+const serverBestMs = computed(() => {
+  const list = (tm.leaderboard ?? [])
+    .map(r => r.bestLapMs)
+    .filter((v): v is number => v != null && Number.isFinite(v) && v > 0)
+  return list.length > 0 ? Math.min(...list) : null
+})
+/**
+ * delta 为负（本圈比我的最快圈快）且"我的最快圈 + delta"已经快过服务器最快圈 → delta 槽变紫。
+ * 含义：这一圈跑完就会刷新全场最快圈。
+ */
+const deltaBeatsServerBest = computed(() => {
+  if (!hasData.value) return false
+  if (!deltaSign.value.faster) return false
+  const mine = tm.iBestTime
+  if (mine == null || !Number.isFinite(mine) || mine <= 0) return false
+  const best = serverBestMs.value
+  if (best == null) return false
+  const signed = -deltaSign.value.magnitudeMs
+  return mine + signed < best
+})
 const deltaState = computed(() => {
   if (deltaSign.value.zero) return 'zero'
+  if (deltaSign.value.faster && deltaBeatsServerBest.value) return 'purple'
   return deltaSign.value.faster ? 'minus' : 'plus'
 })
 /** 进度槽：0.5s 满槽，按比例从左向右填（正负都用同一个方向） */
@@ -635,4 +659,12 @@ const totalPlaceText = computed(() => {
   line-height: 1.15;
   white-space: nowrap;
 }
+/* delta 槽紫色：本圈跑完就刷新全场最快圈时（用户要求） */
+.delta.is-purple {
+  background: #2e1065;
+  border-color: #a855f7;
+}
+.delta.is-purple .delta-value { color: #d8b4fe; }
+.delta.is-purple .delta-fill { background: #a855f7; }
+
 </style>

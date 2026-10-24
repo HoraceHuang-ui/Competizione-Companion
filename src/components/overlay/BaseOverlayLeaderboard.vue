@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useAttrs, watch } from 'vue'
+import { onBeforeUnmount, computed, onMounted, ref, useAttrs, watch } from 'vue'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { useTelemetry } from '@/overlay/telemetry'
@@ -11,7 +11,7 @@ import {
   ROWS_MIN,
   selectLeaderboardRows,
 } from '@/overlay/leaderboard'
-import carData from '@/utils/carData'
+import { logoOf } from '@/overlay/carLogo'
 
 // ---------------------------------------------------------------------------
 // 排行榜：每行一个车手，按名次排列；第一名固定置顶，其余是"用户 ±2 名"（不够往另一边补位）。
@@ -28,23 +28,6 @@ const props = defineProps<{ item: OverlayItem }>()
 const tm = useTelemetry()
 const hasData = computed(() => tm.active)
 
-// 车型 id → 厂商（carData 每辆车都有 manufacturer）→ logo 文件名
-const manufacturerById = new Map<number, string>()
-for (const group of Object.values(carData as Record<string, Record<string, { id?: number; manufacturer?: string }>>)) {
-  for (const car of Object.values(group)) {
-    if (car?.id != null && car.manufacturer) manufacturerById.set(car.id, car.manufacturer)
-  }
-}
-const logoModules = import.meta.glob('@/assets/carLogos/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
-const logoUrlByManufacturer = new Map<string, string>()
-for (const [file, url] of Object.entries(logoModules)) {
-  const name = file.split('/').pop()?.replace(/\.png$/i, '')
-  if (name) logoUrlByManufacturer.set(name.toLowerCase(), url)
-}
-function logoOf(carId: number): string | null {
-  const mfr = manufacturerById.get(carId)
-  return mfr ? logoUrlByManufacturer.get(mfr.toLowerCase()) ?? null : null
-}
 
 /** 展示行数（组件设置页可调 1~5）：靠前 = 服务器最靠前的第 1~N 名；前后 = 我前后各 N 名 */
 const aheadRows = computed(() => clampRows(props.item.props?.aheadRows, DEFAULT_AHEAD_ROWS))
@@ -98,31 +81,6 @@ const fastestEntryId = computed(() => {
 function lapText(ms: number | null | undefined): string {
   return ms != null && Number.isFinite(ms) && ms > 0 ? formatLapShort(ms) : '--'
 }
-/**
- * 秒差（用户规则）：**以本人为基准**
- *   · 本人 → `--`（白色）
- *   · 差整圈（`lapsDelta`）→ 对方领先我 `+N L`（橙）、我领先对方 `-N L`（绿）
- *   · 同圈 → 排在我前面 `+xx.xx`（橙）、排在我后面 `-xx.xx`（绿）；给不出（起步/刚换圈）→ `--`
- */
-function gapText(row: { isMe: boolean; inPit?: boolean; gapMs: number | null; lapsDelta: number }): string {
-  if (row.isMe) return '--'
-  if (row.lapsDelta !== 0) return `${row.lapsDelta > 0 ? '+' : '-'}${Math.abs(row.lapsDelta)} L`
-  if (row.gapMs == null || !Number.isFinite(row.gapMs)) return '--'
-  const sign = row.gapMs >= 0 ? '+' : '-'
-  return `${sign}${(Math.abs(row.gapMs) / 1000).toFixed(2)}`
-}
-/**
- * 秒差的颜色：**对方在我前面 = 橙、在我后面 = 绿、本人 = 白**。
- * ⚠️ 顺序有讲究：**先判圈差、再判"有没有秒差"** —— 差整圈的车秒差一定是 `null`，
- *    先判 null 会把它们全刷成白色（跟本人一样），方向和颜色都丢了（踩过）。
- *    给不出秒差的同圈车用中性白，不冒充"前面/后面"。
- */
-function gapClass(row: { isMe: boolean; gapMs: number | null; lapsDelta: number }): string {
-  if (row.isMe) return 'is-me'
-  if (row.lapsDelta !== 0) return row.lapsDelta > 0 ? 'is-ahead' : 'is-behind'
-  if (row.gapMs == null || !Number.isFinite(row.gapMs)) return 'is-me'
-  return row.gapMs >= 0 ? 'is-ahead' : 'is-behind'
-}
 
 // ---------- 尺寸自适应（挂载贴合 + 运行中只增不减） ----------
 const contentRef = ref<HTMLElement | null>(null)
@@ -162,7 +120,7 @@ watch(
 )
 
 watch(
-  () => rows.value.map(r => `${r.position}|${r.raceNumber}|${r.driverName}|${r.gapMs}|${r.bestLapMs}`).join(','),
+  () => rows.value.map(r => `${r.position}|${r.raceNumber}|${r.driverName}|${r.bestLapMs}`).join(','),
   () => fitToContent('grow'),
   { flush: 'post' },
 )
@@ -175,6 +133,99 @@ const CLASS_MARK: Record<string, string> = { GT2: 'is-gt2', GT4: 'is-gt4', GTC: 
 function classMarkOf(row: { group?: string | null }): string {
   const g = String(row.group ?? '').toUpperCase()
   return CLASS_MARK[g] ?? ''
+}
+/** 覆盖显示时长（用户定 5s）*/
+const DIFF_SHOW_MS = 5000
+/** carEntryId → 该行"改显示与我的差值"的截止时刻 */
+const diffUntil = ref<Record<number, number>>({})
+/** 上一次看到的每车 lastLapMs（判断"刚冲线"）*/
+const prevLastLap = new Map<number, number | null>()
+
+function markDiff(carEntryId: number) {
+  diffUntil.value = { ...diffUntil.value, [carEntryId]: Date.now() + DIFF_SHOW_MS }
+}
+function diffActive(row: { carEntryId: number }): boolean {
+  const until = diffUntil.value[row.carEntryId]
+  return until != null && until > Date.now()
+}
+/**
+ * 该行上一圈与我上一圈的差（用户要求）：
+ *   · 比我快 → 橙色、带负号（-0.15s）；比我慢 → 绿色、带正号（+0.15s）
+ *   · 我还在第一圈 / 我自己那一行 → 不显示
+ */
+function lastDiffOf(row: { isMe: boolean; lastLapMs: number | null }): { text: string; cls: string } | null {
+  if (row.isMe) return null
+  if (!tm.active) return null
+  if (!(tm.completedLaps > 0)) return null
+  const mine = tm.iLastTime
+  const theirs = row.lastLapMs
+  if (mine == null || !Number.isFinite(mine) || mine <= 0) return null
+  if (theirs == null || !Number.isFinite(theirs) || theirs <= 0) return null
+  const diffMs = theirs - mine
+  const secs = (Math.abs(diffMs) / 1000).toFixed(2)
+  return diffMs < 0 ? { text: '-' + secs + 's', cls: 'is-quicker' } : { text: '+' + secs + 's', cls: 'is-slower' }
+}
+
+/** 对手冲线（lastLapMs 变化）→ 那一行 5s 内改显示差值 */
+watch(
+  () => rows.value.map(r => r.carEntryId + ':' + (r.lastLapMs ?? '')).join('|'),
+  () => {
+    for (const r of rows.value) {
+      const prev = prevLastLap.get(r.carEntryId)
+      const nowMs = r.lastLapMs
+      const valid = nowMs != null && Number.isFinite(nowMs) && nowMs > 0
+      if (prev !== undefined && prev !== nowMs && valid && !r.isMe) markDiff(r.carEntryId)
+      prevLastLap.set(r.carEntryId, nowMs)
+    }
+  },
+  { flush: 'post' },
+)
+/** 我冲线 → 我前后那两行各显示 5s */
+watch(
+  () => tm.completedLaps,
+  (v, old) => {
+    if (v == null || old == null || v <= old) return
+    const list = rows.value
+    const meIdx = list.findIndex(r => r.isMe)
+    if (meIdx < 0) return
+    for (const j of [meIdx - 1, meIdx + 1]) {
+      const r = list[j]
+      if (r && !r.isMe) markDiff(r.carEntryId)
+    }
+  },
+)
+/** 到期清理（250ms 扫一次）*/
+const diffSweep = setInterval(() => {
+  const nowMs = Date.now()
+  const cur = diffUntil.value
+  const next: Record<number, number> = {}
+  let changed = false
+  for (const key of Object.keys(cur)) {
+    const v = cur[Number(key)]
+    if (v > nowMs) next[Number(key)] = v
+    else changed = true
+  }
+  if (changed) diffUntil.value = next
+}, 250)
+onBeforeUnmount(() => clearInterval(diffSweep))
+/**
+ * 秒差列文本（用户规则，以本人为基准）：
+ *   · 差整圈 → ±N L（不看秒差）
+ *   · 本人 / 算不出来 → --
+ *   · 其余 → +xx.xx（对方领先我，橙）/ -xx.xx（我领先对方，绿）
+ */
+function gapText(row: { isMe: boolean; gapMs: number | null; lapsDelta: number }): string {
+  if (row.isMe) return '--'
+  if (row.lapsDelta !== 0) return (row.lapsDelta > 0 ? '+' : '-') + Math.abs(row.lapsDelta) + ' L'
+  if (row.gapMs == null || !Number.isFinite(row.gapMs)) return '--'
+  const sign = row.gapMs >= 0 ? '+' : '-'
+  return sign + (Math.abs(row.gapMs) / 1000).toFixed(2)
+}
+function gapClass(row: { isMe: boolean; gapMs: number | null; lapsDelta: number }): string {
+  if (row.isMe) return 'is-me'
+  if (row.lapsDelta !== 0) return row.lapsDelta > 0 ? 'is-ahead' : 'is-behind'
+  if (row.gapMs == null || !Number.isFinite(row.gapMs)) return 'is-me'
+  return row.gapMs >= 0 ? 'is-ahead' : 'is-behind'
 }
 </script>
 
@@ -195,7 +246,11 @@ function classMarkOf(row: { group?: string | null }): string {
         </span>
         <span class="name" :class="{ 'is-me': row.isMe }">{{ row.driverName }}</span>
         <span class="best" :class="{ 'is-fastest': row.carEntryId === fastestEntryId, 'is-me': row.isMe }">{{ lapText(row.bestLapMs) }}</span>
-        <span class="last" :class="{ 'is-me': row.isMe }">{{ lapText(row.lastLapMs) }}</span>
+        <span class="last" :class="{ 'is-me': row.isMe }">
+          <!-- 刚冲线 → 5s 内**改显示**与我的差值；之后恢复上一圈圈速 -->
+          <span v-if="diffActive(row) && lastDiffOf(row)" class="lap-diff" :class="lastDiffOf(row)!.cls">{{ lastDiffOf(row)!.text }}</span>
+          <template v-else>{{ lapText(row.lastLapMs) }}</template>
+        </span>
         <span class="gap" :class="gapClass(row)">{{ gapText(row) }}</span>
         <span class="pit-cell">
           <span v-if="isInPit(row)" class="pit-mark">P</span>
@@ -371,4 +426,13 @@ function classMarkOf(row: { group?: string | null }): string {
 .board .last.is-me {
   font-weight: 700;
 }
+/* 上一圈与我的差：快=橙、慢=绿（用户要求），小字、跟在圈速后面 */
+/* 差值：顶替上一圈圈速显示（只换颜色）*/
+.last .lap-diff {
+  font-size: inherit;
+  font-weight: inherit;
+}
+.last .lap-diff.is-quicker { color: #f97316; }
+.last .lap-diff.is-slower { color: #22c55e; }
+
 </style>

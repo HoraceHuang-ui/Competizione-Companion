@@ -51,6 +51,7 @@ import { initOverlay, shutdownOverlay, getOverlayWindows, setGamePaused, setAccR
 import { initTelemetry, stopTelemetry } from './telemetry'
 import { ensureBroadcastConfig } from './acc-broadcast-config'
 import { initBroadcast, stopBroadcast } from './acc-broadcast'
+import { flushBrakePoints, initBrakePoints } from './brake-points'
 
 const i18n = {
   en: {
@@ -178,6 +179,8 @@ async function createWindow() {
   }
   // UDP 广播监听：注册 ACC 的 broadcasting（拿车号/评级/组别内名次与车数）。
   // 注册失败（游戏没开广播 / 游戏启动后改过密码）会自动周期重试，游戏重启后自动接上。
+  // 「刹车点」历史数据：加载磁盘 + 注册 IPC
+  initBrakePoints()
   initBroadcast({ documentsDir: app.getPath('documents'), logger: message => console.log(message) })
   // if (store.get('max')) {
   //   win.maximize()
@@ -678,6 +681,8 @@ app.on('browser-window-blur', (_event, win) => {
   }
 })
 
+// 退出前把「刹车点」的合并写落盘
+app.on('will-quit', () => flushBrakePoints())
 app.on('before-quit', () => {
   stopTelemetry()
   stopBroadcast()

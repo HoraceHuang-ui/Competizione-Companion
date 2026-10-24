@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import { PauseDetector } from './pause-detect'
-import { getTrackInfo, getBroadcastMeta, getLeaderboard, type LeaderboardRow, getMyCurrentLapInvalid } from './acc-broadcast'
+import { getMySplinePosition, getTrackInfo, getBroadcastMeta, getLeaderboard, type LeaderboardRow, getMyCurrentLapInvalid, getMySectorInfo } from './acc-broadcast'
 
 
 // ---------------------------------------------------------------------------
@@ -130,6 +130,12 @@ export interface TelemetrySnapshot {
   rainIntensityIn30min: number | null
   /** TC 档位（Graphic 1268..N）—不是 Physics 204 那个"是否介入"0/1 */
   tcLevel: number | null
+  /** TC2 削减档位（Graphic 1272 TCCut）*/
+  tcCut: number | null
+  /** 引擎 map（Graphic 1276）*/
+  engineMap: number | null
+  /** 刹车平衡（Physics 564）*/
+  brakeBias: number | null
   /** ABS 档位（Graphic 1280..N*/
   absLevel: number | null
   /** 当前圈与最快圈的 delta（Graphic 1360，ms **绝对值**）；符号看 deltaPositive */
@@ -172,11 +178,18 @@ export interface TelemetrySnapshot {
   /** 赛道长度（米）—— 用来识别超长圈（纽北 ≈ 20832） */
   /** 赛道 id（广播 TRACK_DATA；查进站损失表用） */
   trackId: number | null
+  /** 我自己的赛道进度 0..1（广播 splinePosition，30Hz）*/
+  /** 我自己的赛道进度 0..1（广播 splinePosition，30Hz）；降级用的空快照里可以是 undefined */
+  splinePosition?: number | null
   trackMeters: number | null
   /** 停车辅助：车位/朝向/距离（主进程 pit-assist 模块） */
   pitAssist: ReturnType<typeof getPitAssist>
   /** 我进行中那一圈是否已无效（广播实时信号） */
   currentLapInvalid: boolean | null
+  /** 最快圈的三段用时（ms，按段序；null = 广播没连上或没有最快圈）——「分段计时」组件用 */
+  sectorBest: number[] | null
+  /** 本圈已完成各段用时（ms，按段序；空数组 = 本圈还没完成任何段） */
+  sectorCurrent: number[]
   /** 排行榜（每辆车一行，见 acc-broadcast.ts 的 LeaderboardRow） */
   leaderboard: LeaderboardRow[]
   /** 当前圈是否有效（Graphic 1408 `isValidLap`：1 = 有效、0 = 无效） */
@@ -418,11 +431,14 @@ function handleReaderLine(line: string) {
     nullableInt(parsed.activeCars),
     nullableInt(parsed.numCars),
   )
+  // 分段计时：广播尾部 Lap 结构里的 splits（最快圈的 + 本圈已完成的）
+  const sectorInfo = getMySectorInfo(nullableInt(parsed.playerCarId))
   const snapshot: TelemetrySnapshot = {
     /** 遥测窗流畅度倍率（渲染侧据此限制 rAF 频率） */
     smoothness,
     trackMeters: getTrackInfo()?.trackMeters ?? null,
     trackId: getTrackInfo()?.trackId ?? null,
+    splinePosition: getMySplinePosition(),
     pitAssist: getPitAssist(),
     active: true,
     gas: Number(parsed.gas) || 0,
@@ -489,6 +505,9 @@ function handleReaderLine(line: string) {
     rainIntensityIn10min: nullableInt(parsed.rainIntensityIn10min),
     rainIntensityIn30min: nullableInt(parsed.rainIntensityIn30min),
     tcLevel: nullableInt(parsed.tcLevel),
+    engineMap: typeof parsed.engineMap === 'number' ? parsed.engineMap : null,
+    tcCut: typeof parsed.tcCut === 'number' ? parsed.tcCut : null,
+    brakeBias: typeof parsed.brakeBias === 'number' ? parsed.brakeBias : null,
     absLevel: nullableInt(parsed.absLevel),
     deltaLapTimeMs: nullableInt(parsed.deltaLapTimeMs),
     estimatedLapTimeMs: nullableInt(parsed.estimatedLapTimeMs),
@@ -509,6 +528,9 @@ function handleReaderLine(line: string) {
     carLocation: broadcast.myCarLocation,
     /** 我进行中那一圈是否已无效（广播实时信号；正赛用它做红闪） */
     currentLapInvalid: getMyCurrentLapInvalid(nullableInt(parsed.playerCarId)),
+    /** 分段计时：广播尾部 Lap 结构里的 splits（最快圈的 + 本圈已完成的） */
+    sectorBest: sectorInfo?.bestSplitsMs ?? null,
+    sectorCurrent: sectorInfo?.currentSplitsMs ?? [],
     /** 排行榜：每辆车一行（车型/车号/名字/名次/最快圈/上一圈/秒差）；主进程 0.5s 才重建一次 */
     leaderboard: getLeaderboard(
       nullableInt(parsed.playerCarId),

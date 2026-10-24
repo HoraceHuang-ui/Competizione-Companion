@@ -39,6 +39,8 @@ export interface MainOverlayPayload {
   enabled: boolean
   /** 游戏暂停/无数据时是否隐藏全部遥测窗（设置项，默认开启） */
   hideWhenPaused: boolean
+  /** 常显模式（设置项，默认关闭） */
+  displacement: boolean
   /** 当前是否判定为"游戏暂停/无数据" */
   paused: boolean
   items: OverlayItem[]
@@ -52,6 +54,8 @@ export interface RenderOverlayPayload {
   displayWidth: number
   displayHeight: number
   enabled: boolean
+  /** 常显模式：组件渲染成"黑底 + 黄描边 + 组件名"的占位样式 */
+  displacement: boolean
   items: OverlayItem[]
 }
 

@@ -230,6 +230,11 @@ contextBridge.exposeInMainWorld('overlay', {
     return ipcRenderer.invoke('overlay:setHideWhenPaused', hide)
   },
 
+  /** 常显模式：所有遥测窗渲染成"黑底 + 黄描边 + 组件名"占位样式（默认关闭） */
+  setDisplacement: (on: boolean) => {
+    return ipcRenderer.invoke('overlay:setDisplacement', on)
+  },
+
   /** 遥测窗流畅度（0.3~1.0）：越高采样/更新越快，可能影响游戏帧率 */
   setSmoothness: (value: number) => {
     return ipcRenderer.invoke('overlay:setSmoothness', value)

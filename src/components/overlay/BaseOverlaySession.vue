@@ -100,20 +100,105 @@ const flagColor = computed<FlagColor>(() => {
 })
 
 /** 进站窗口：当前圈在 [start, end] 内即开启 */
-const pitWindowOpen = computed(() => {
-  if (!hasData.value) return false
-  const start = tm.pitWindowStart
-  const end = tm.pitWindowEnd
-  if (start == null || end == null) return false
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return false
-  if (start <= 0 || end < start) return false
-  const currentLap = tm.completedLaps + 1
-  return currentLap >= start && currentLap <= end
+/** 进站窗口还剩多少圈（end − 当前圈；窗口外或没窗口时为 null）*/
+/**
+ * 进站窗口（实测：Static 676/680 给的是**毫秒**，相对"当前时刻"的偏移）：
+ *   · start <= 0 → 窗口已经开了（−1565000 = 26 分钟前打开）
+ *   · end   > 0 → 窗口还没关（+1625000 = 27 分钟后关闭）
+ * 也兼容"圈号区间"的老解释（值很小时），两种都支持。
+ */
+/**
+ * 进站窗口的计算规则（2026-10 实测确认）：
+ *   · Static 676/680 的 `PitWindowStart/End` **一整节都不变**，只有两者之差的绝对值有意义：
+ *     |end − start| = **窗口时长**（实测 3190 s = 53 分 10 秒）
+ *   · 本节剩余时间在窗口**前后平分**：`gap = (本节总时长 − 窗口时长) / 2`
+ *     实测：本节 60 分钟、窗口 53:10 → gap = 205 s = **3:25**，与游戏里窗口开启时刻一致
+ *   · 于是窗口开启 = 本节已过 gap；窗口关闭 = 已过 gap + 窗口时长
+ */
+/** 本节总时长（ms）；拿不到就返回 null（窗口逻辑整体不生效）*/
+/**
+ * 本节总时长（ms）。
+ * ⚠️ 广播的 `sessionEndTime` 实测**不是**总时长（它和剩余时间同步在走），
+ * 所以用"已进行 + 剩余"来算：sessionTime(广播) + sessionTimeLeft(共享内存)。
+ * 兜底才用 sessionTotalMs。
+ */
+const windowSessionTotalMs = computed(() => {
+  const elapsed = tm.sessionTimeMs
+  const left = tm.sessionTimeLeft
+  if (
+    elapsed != null &&
+    left != null &&
+    Number.isFinite(elapsed) &&
+    Number.isFinite(left) &&
+    elapsed + left > 0
+  ) {
+    return elapsed + left
+  }
+  const v = tm.sessionTotalMs
+  if (v == null || !Number.isFinite(v) || v <= 0) return null
+  return v
 })
 
+/** 窗口计划：开启/关闭时刻（本节已过 ms）+ 当前是否开启 + 剩余 ms */
+
+const pitWindowPlan = computed(() => {
+  const total = windowSessionTotalMs.value
+  const s = tm.pitWindowStart
+  const e = tm.pitWindowEnd
+  const left = tm.sessionTimeLeft
+  if (total == null || s == null || e == null || left == null) return null
+  if (!Number.isFinite(s) || !Number.isFinite(e) || !Number.isFinite(left)) return null
+  const len = Math.abs(e - s)
+  if (len <= 0 || len > total) return null
+  const gap = (total - len) / 2
+  const elapsed = total - left
+  const closeAt = gap + len
+  return {
+    openAt: gap,
+    closeAt,
+    elapsed,
+    open: elapsed >= gap && elapsed <= closeAt,
+    remainMs: Math.max(0, closeAt - elapsed),
+  }
+})
+
+/** 窗口是否开启 */
+const pitWindowOpen = computed(() => pitWindowPlan.value?.open === true)
+
+/** 窗口剩余毫秒（未开启时为 null）*/
+const pitWindowRemainMs = computed(() =>
+  pitWindowPlan.value?.open ? pitWindowPlan.value.remainMs : null,
+)
+
+/** 窗口剩余圈数：现在不做（窗口是按时间算的），保留接口给别处用 */
+const pitWindowLapsLeft = computed<number | null>(() => null)
+
+/** 剩余时间 → mm:ss（超过 1 小时用 h:mm:ss）*/
+function formatWindowMs(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const mm = String(m).padStart(2, '0')
+  const ss = String(s).padStart(2, '0')
+  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`
+}
+
+
 /** 赛节名：进站窗口开启时整体换成「进站窗口开启」且反白 */
+/**
+ * 【临时诊断】把进站窗口的原始数值显示出来（排查"进站窗口不显示"用）。
+ * 显示格式：PW <start>..<end> L<已完成圈数> T<本节剩余秒>
+ * 排查完删掉这个 computed 与 sessionText 里的引用即可。
+ */
+
+
 const sessionText = computed(() => {
-  if (pitWindowOpen.value) return 'PIT WINDOW'
+  if (pitWindowOpen.value) {
+    // 白底黑字显示窗口剩余时间
+    const remain = pitWindowRemainMs.value
+    return remain == null ? 'PIT WINDOW' : `PIT WINDOW ${formatWindowMs(remain)}`
+  }
   if (!hasData.value) return '--'
   return SESSION_LABELS[tm.session] ?? '--'
 })
@@ -170,7 +255,16 @@ function fitToContent() {
   if (width <= 0 || height <= 0) return
   let changed = false
   if (width !== props.item.baseWidth) {
+    const oldWidth = props.item.baseWidth
     props.item.baseWidth = width
+    // **左右对称伸缩**（用户要求）：内容变长/变短时，窗口左边缘跟着移动一半，
+    // 横向中轴线位置保持不变（否则会像以前那样只有右边缘在动）。
+    // 注意 x 是缩放后的窗口坐标，所以半量要乘 scale。
+    const scale = Number(props.item.scale) || 1
+    const halfDelta = ((width - oldWidth) * scale) / 2
+    if (Number.isFinite(halfDelta) && halfDelta !== 0) {
+      props.item.x = Math.round(props.item.x - halfDelta)
+    }
     changed = true
   }
   if (height !== props.item.baseHeight) {

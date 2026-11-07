@@ -441,6 +441,16 @@ function onChartSpeedCommit(value: unknown) {
   void applyWidgetProp('chartSpeed', v)
 }
 
+/** 「仪表」：显示转速灯（默认关）*/
+const dashRpmLamps = computed(
+  () =>
+    ((item.value?.props as { rpmLamps?: boolean } | undefined)?.rpmLamps ??
+      (previewItem.value?.props as { rpmLamps?: boolean } | undefined)?.rpmLamps) === true,
+)
+function onToggleRpmLamps(checked: boolean) {
+  void applyWidgetProp('rpmLamps', checked)
+}
+
 async function applyWidgetProp(key: string, value: unknown) {
   const self = item.value
   const next = { ...(previewItem.value.props as Record<string, unknown>), [key]: value }
@@ -725,9 +735,18 @@ onBeforeUnmount(() => {
                 <span class="w-14 shrink-0 text-right">{{ chartSpeedShown.toFixed(2) }}x</span>
               </div>
 
+              <!-- 「仪表」：显示转速灯（打开后第一排转速条换成转速灯）-->
+              <div v-if="previewItem.widget === 'dash'" class="flex flex-row items-center justify-between gap-3">
+                <span class="opacity-80">{{ t('overlay.dashRpmLamps') }}</span>
+                <mdui-switch
+                  :checked="dashRpmLamps"
+                  @change="onToggleRpmLamps($event.target.checked)"
+                ></mdui-switch>
+              </div>
+
               <!-- 转速/挡位 专属设置 -->
               <div
-              v-if="previewItem.widget === 'rpm'"
+              v-if="previewItem.widget === 'rpm' || previewItem.widget === 'dash'"
               class="flex flex-row items-center gap-3"
               >
               <div class="w-28 shrink-0 opacity-80">

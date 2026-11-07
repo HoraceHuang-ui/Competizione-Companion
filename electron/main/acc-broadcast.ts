@@ -22,7 +22,12 @@ import dgram from 'node:dgram'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { onPitAssistCarUpdate, setPitAssistPlayerId, setPitAssistTrack } from './pit-assist'
+import {
+  onPitAssistCarUpdate,
+  resetPitAssistSession,
+  setPitAssistPlayerId,
+  setPitAssistTrack,
+} from './pit-assist'
 import { ensureBroadcastConfig, type BroadcastConfigResult } from './acc-broadcast-config'
 // 车型 id → 组别：直接用项目自带的车型库（顶层键就是 GT3/GT4/GTC/TCX，每台车有 `id`）。
 // 该文件是渲染侧的纯数据 JS 模块，这里为了在广播侧反查组别而直接引用（esbuild 会打进主进程包）。
@@ -93,7 +98,7 @@ export const ENTRY_LIST_REFRESH_MS = 1_500
  * ⚠️ 它**故意不受**设置里的「遥测窗流畅度」影响：那个设置只缩放读取器轮询与推送频率，
  *    这里改的是 ACC 的发包间隔（会是所有车的报文一起变密，ACC 负担更大）。
  */
-export const UPDATE_INTERVAL_MS = 33
+export const UPDATE_INTERVAL_MS = 100
 
 /**
  * `TRACK_DATA` 的续订间隔。赛道数据整场不变，本来请求一次就够；但"注册成功那一刻"游戏可能
@@ -1273,6 +1278,9 @@ export function getLeaderboard(
    *   · 圈差：圈数直接相减；差整圈时秒差显示 `null`（界面显示 ±N L）
    *   · 排位/练习：秒差用"与本人最快圈之差"（广播没有可比基准）
    */
+  /** 本节是不是正赛（正赛的秒差用广播 delta 逐名累加，排位/练习用最快圈之差）*/
+  const isRace = state.sessionType === SESSION_TYPE_RACE
+
   rows.sort((a, b) => a.position - b.position)
 
   const meRow = rows.find(r => r.isMe)
@@ -1403,6 +1411,12 @@ function handleMessage(buffer: Buffer) {
       if (rt) {
         state.focusedCarIndex = rt.focusedCarIndex
         state.sessionType = rt.sessionType
+        // **只按"本节计时倒退"判断换会话**：练习/排位/正赛之间切换时计时是连续的，
+        // 车位也是同一个（用户要求：同服内跨赛节保留）。换服务器时计时会从接近 0 重新开始，
+        // 这才是真正的"换了一场"信号。
+        if (state.sessionTimeMs != null && rt.sessionTimeMs + 60_000 < state.sessionTimeMs) {
+          resetPitAssistSession()
+        }
         state.sessionTimeMs = rt.sessionTimeMs
         state.sessionTotalMs = rt.sessionEndTimeMs
         // 换赛节（可能同时换了赛道）→ 立刻重取一次赛道数据（1s 节流，REALTIME_UPDATE 是 250ms 一条）

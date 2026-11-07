@@ -305,9 +305,7 @@ internal static class AccShmReader
                 if (_static != null)
                 {
                     RefreshStaticInfo();
-                    Console.Error.WriteLine(
-                        "[reader] static pitWindow=" + I(_pitWindowStart) + ".." + I(_pitWindowEnd) +
-                        " numCars=" + I(_numCars));
+                    // 启动时不再打印 Static 摘要（用户要求关闭所有调试输出）
                 }
             }
             else if (Environment.TickCount - _staticRefreshedAt >= StaticRefreshMs)
@@ -449,6 +447,17 @@ internal static class AccShmReader
         _staticRefreshedAt = Environment.TickCount;
         try
         {
+            // re-map every refresh：ACC 换会话/换服务器时可能重建共享内存页，
+            // 长期持有旧 view 会一直读到**上一场**的进站窗口（实测：换场后 tot 变了、窗口值没变）
+            try { _static.Dispose(); } catch { }
+            _static = TryOpen(StaticName, StaticNameFallbackShort, StaticReadSize);
+            if (_static == null)
+            {
+                _pitWindowStart = -1;
+                _pitWindowEnd = -1;
+                return;
+            }
+
             _pitWindowStart = _static.ReadInt32(OffStaticPitWindowStart);
             _pitWindowEnd = _static.ReadInt32(OffStaticPitWindowEnd);
             _numCars = _static.ReadInt32(OffStaticNumCars);

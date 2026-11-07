@@ -104,7 +104,7 @@ export const OVERLAY_WIDGETS: OverlayWidgetDef[] = [
     id: 'leaderboard',
     nameKey: 'overlay.widgetLeaderboard',
     // 多行：第一名固定 + 用户 ±2 名（不够补位）；行高随字号自适应
-    defaultSize: { width: 420, height: 132 },
+    defaultSize: { width: 365, height: 132 },
     component: BaseOverlayLeaderboard,
   },
   {

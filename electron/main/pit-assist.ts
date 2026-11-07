@@ -169,6 +169,36 @@ export function setPitAssistTrack(id: number | null): void {
   console.log('[pitassist] track changed -> reset (trackId=' + String(id) + ')')
 }
 
+/**
+ * **换服务器 / 换会话**时调用：把学到的车位全部作废。
+ *
+ * 为什么连"按赛道缓存"也要清：车位是**服务器分配**的（同一个赛道换服务器，车位常常不同），
+ * 而世界坐标在同一赛道上是同一套基准 —— 不清掉的话新服务器会**直接沿用上一个服务器的车位**，
+ * 表现为"换了服还是指着原来那个位"（用户实测反馈）。
+ *
+ * 会话切换的信号（broadcast REALTIME_UPDATE）：sessionIndex 变、sessionType 变、
+ * 或 sessionTime 倒退（新会话从头计时）。
+ */
+export function resetPitAssistSession(): void {
+  boxByTrack.clear()
+  box = null
+  dir = null
+  source = null
+  learnedAt = null
+  trail = []
+  windowSamples = []
+  windowOpen = true
+  loggedBox = false
+  loggedDir = false
+  lastPos = null
+  wasInBox = false
+  leftBox = false
+  lastPitExitAt = null
+  pitEntrySpeedKmh = null
+  entryCandidate = null
+  console.log('[pitassist] session reset -> forget pit box')
+}
+
 export function getPitAssist(): PitAssistInfo {
   return {
     box,

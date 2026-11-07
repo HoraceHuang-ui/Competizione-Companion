@@ -635,6 +635,7 @@
     "fastestLapOnlyOnNewTip": "Only when a new fastest lap is set",
     "brakePointSound": "Sound alert",
     "chartSpeed": "Chart speed",
+    "dashRpmLamps": "Show RPM lamps",
     "hideWhenPaused": "Hide overlays while the game is paused",
     "hideWhenPausedTip": "Hides all overlays while the game is paused or no telemetry data is available; per-widget visibility and positions are kept and restored on track.",
     "displacementMode": "Always-show mode",

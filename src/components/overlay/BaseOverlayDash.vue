@@ -14,6 +14,15 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { onTelemetrySample, useTelemetry } from '@/overlay/telemetry'
+import { onBeforeUnmount as onBeforeUnmountLamp, onMounted as onMountedLamp, ref as refLamp } from 'vue'
+import {
+  RPM_LAMP_COUNT,
+  RPM_BLINK_MS,
+  RPM_PIT_BLINK_MS,
+  lampStates,
+  pitLimitStates,
+  type LampState,
+} from '@/overlay/rpmLamps'
 import { flagChips } from '@/overlay/flags'
 import {
   advanceFuelLaps,
@@ -38,7 +47,7 @@ import {
 } from '@/overlay/brakePoint'
 
 defineOptions({ inheritAttrs: false })
-defineProps<{ item: OverlayItem }>()
+const props = defineProps<{ item: OverlayItem }>()
 
 const tm = useTelemetry()
 
@@ -133,6 +142,68 @@ const redlineRpm = computed(() => {
 })
 /** 满槽 = 红线 + 800rpm（用户要求）*/
 const rpmFullScale = computed(() => redlineRpm.value + 800)
+
+/** 「显示转速灯」开关（默认关；打开后第一排的转速条换成转速灯，逻辑完全复用转速窗）*/
+const showRpmLamps = computed(
+  () => (props.item?.props as { rpmLamps?: boolean } | undefined)?.rpmLamps === true,
+)
+/** 维修区限速（与转速窗完全一致：pitLimiterOn === 1 时优先，不看转速）*/
+const lampPitLimit = computed(() => hasData.value && tm.active && tm.pitLimiterOn === 1)
+/** 到红线（灯组闪烁）*/
+const lampRedline = computed(() => hasData.value && tm.active && tm.rpms >= redlineRpm.value)
+/** 节拍：限速 0.5s，到红线 0.1s（与转速窗同一套常量）*/
+const lampBlinkPeriod = computed(() => (lampPitLimit.value ? RPM_PIT_BLINK_MS : RPM_BLINK_MS))
+/** 100ms 心跳：所有闪烁相位都从 Date.now() 推出来，避免多个定时器 */
+const lampTick = refLamp(0)
+let lampTimer: ReturnType<typeof setInterval> | null = null
+onMountedLamp(() => {
+  lampTimer = setInterval(() => {
+    lampTick.value++
+  }, 100)
+})
+onBeforeUnmountLamp(() => {
+  if (lampTimer) clearInterval(lampTimer)
+  lampTimer = null
+})
+/** 灯组的闪烁相位（硬切换）*/
+const lampBlinkOn = computed(() => {
+  void lampTick.value
+  return Math.floor(Date.now() / lampBlinkPeriod.value) % 2 === 0
+})
+/** 14 个灯的状态：限速优先用 pitLimitStates，其余走 lampStates（与转速窗一致）*/
+const lampStateList = computed<LampState[]>(() => {
+  if (!showRpmLamps.value) return []
+  if (!hasData.value || !tm.active) return new Array(RPM_LAMP_COUNT).fill('off') as LampState[]
+  if (lampPitLimit.value) return pitLimitStates(lampBlinkOn.value)
+  return lampStates(tm.rpms, redlineRpm.value, lampBlinkOn.value)
+})
+/** 转速低于 1000 → 中央悬浮红色圆角矩形 ENGINE OFF */
+const lampEngineOff = computed(
+  () => showRpmLamps.value && hasData.value && tm.active && tm.rpms < 1000,
+)
+/** ENGINE OFF 字样 0.5s 闪烁（硬切换）*/
+const lampEngineTextOn = computed(() => {
+  void lampTick.value
+  return Math.floor(Date.now() / 500) % 2 === 0
+})
+const LAMP_COLOR: Record<LampState, string> = {
+  off: '#3f3f46',
+  green: '#22c55e',
+  yellow: '#facc15',
+  red: '#ef4444',
+  blue: '#3b82f6',
+}
+/**
+ * 点亮时的发光。转速窗是 16px 灯 + `0 0 8px 2px`；这里整条高度必须等于第一排的 20px，
+ * 所以按比例缩小：灯 9px + `0 0 4px 1px`（9 + 2×5 ≈ 19px，视觉上与 20px 一致）。
+ */
+const LAMP_GLOW: Record<LampState, string> = {
+  off: 'none',
+  green: '0 0 4px 1px rgba(34, 197, 94, 0.75)',
+  yellow: '0 0 4px 1px rgba(250, 204, 21, 0.75)',
+  red: '0 0 4px 1px rgba(239, 68, 68, 0.8)',
+  blue: '0 0 5px 2px rgba(59, 130, 246, 0.85)',
+}
 /** 转速条状态：normal 白 / warn 黄（红线-1000）/ redline 红黄闪 / off、limit 见文字 */
 const rpmState = computed<'normal' | 'warn' | 'redline'>(() => {
   const v = tm.rpms
@@ -326,7 +397,23 @@ onBeforeUnmount(() => {
       <!-- 第一排：车号 | 转速条 | 旗语 -->
       <div class="row1">
         <div class="num">{{ numberText }}</div>
-        <div class="rpm" :class="{ 'is-off': engineOff, 'is-limit': pitLimit && !engineOff, 'is-warn': rpmState === 'warn', 'is-redline': rpmState === 'redline' }">
+                <!-- 转速灯（设置里打开「显示转速灯」时替换转速条；横向居中、不铺满）-->
+        <div v-if="showRpmLamps" class="rpm-lamps">
+          <div
+            v-if="lampEngineOff"
+            class="rpm-engine-off"
+            :class="{ 'is-blink-off': !lampEngineTextOn }"
+          >
+            ENGINE OFF
+          </div>
+          <span
+            v-for="(st, i) in lampStateList"
+            :key="i"
+            class="lamp"
+            :style="{ backgroundColor: LAMP_COLOR[st], boxShadow: LAMP_GLOW[st] }"
+          ></span>
+        </div>
+        <div v-else class="rpm" :class="{ 'is-off': engineOff, 'is-limit': pitLimit && !engineOff, 'is-warn': rpmState === 'warn', 'is-redline': rpmState === 'redline' }">
           <div class="rpm-fill" :style="{ width: rpmPct }"></div>
           <div v-if="engineOff || pitLimit" class="rpm-text">
             {{ engineOff ? 'ENGINE OFF' : 'PIT LIMIT' }}
@@ -444,6 +531,52 @@ onBeforeUnmount(() => {
   border-radius: 0;
 }
 /* 转速条 */
+/* 转速灯：占满第一排剩余宽度，但灯组**横向居中**（不铺满）*/
+.rpm-lamps {
+  position: relative;
+  flex: 1;
+  min-width: 120px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  /* 间距：与转速窗一致（6px）*/
+  gap: 6px;
+  overflow: visible;
+}
+
+/* 圆形灯：18px（用户要求直径 = 转速窗同尺寸；注意 14 盏 + 间距约 330px）*/
+/* ENGINE OFF：中央悬浮的红色圆角矩形（红底白字，字样 0.5s 硬闪）*/
+.rpm-engine-off {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  z-index: 2;
+}
+/* 闪烁的"灭"相：把字变透明，矩形保持不动（避免抖动）*/
+.rpm-engine-off.is-blink-off {
+  color: transparent;
+}
+
+.lamp {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-block;
+  transition: background-color 60ms linear, box-shadow 60ms linear;
+}
+
 .rpm {
   position: relative;
   flex: 1;

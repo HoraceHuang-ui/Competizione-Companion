@@ -54,6 +54,28 @@ watch(
   },
 )
 
+/**
+ * 车手名缩写（用户要求）：First name 只留首字母 → "John Doe" 显示成 "J. Doe"；
+ * 只有一个词（没有 first name）时原样显示，不加点。
+ */
+function shortName(full: string): string {
+  const name = (full || '').trim()
+  if (name === '') return ''
+  const parts = name.split(/\s+/)
+  if (parts.length === 1) {
+    const out = parts[0]
+    const MAX2 = 20
+    return out.length > MAX2 ? out.slice(0, MAX2 - 1) + '…' : out
+  }
+  const first = parts[0]
+  const rest = parts.slice(1).join(' ')
+  const out = first.charAt(0).toUpperCase() + '. ' + rest
+    // 用户要求：超过 20 个英文字符就截断（按字符数，不按像素宽度）
+    const MAX = 20
+    if (out.length > MAX) return out.slice(0, MAX - 1) + '…'
+    return out
+}
+
 const rows = computed(() =>
   hasData.value
     ? selectLeaderboardRows(tm.leaderboard ?? [], { top: aheadRows.value, span: behindRows.value })
@@ -208,25 +230,6 @@ const diffSweep = setInterval(() => {
   if (changed) diffUntil.value = next
 }, 250)
 onBeforeUnmount(() => clearInterval(diffSweep))
-/**
- * 秒差列文本（用户规则，以本人为基准）：
- *   · 差整圈 → ±N L（不看秒差）
- *   · 本人 / 算不出来 → --
- *   · 其余 → +xx.xx（对方领先我，橙）/ -xx.xx（我领先对方，绿）
- */
-function gapText(row: { isMe: boolean; gapMs: number | null; lapsDelta: number }): string {
-  if (row.isMe) return '--'
-  if (row.lapsDelta !== 0) return (row.lapsDelta > 0 ? '+' : '-') + Math.abs(row.lapsDelta) + ' L'
-  if (row.gapMs == null || !Number.isFinite(row.gapMs)) return '--'
-  const sign = row.gapMs >= 0 ? '+' : '-'
-  return sign + (Math.abs(row.gapMs) / 1000).toFixed(2)
-}
-function gapClass(row: { isMe: boolean; gapMs: number | null; lapsDelta: number }): string {
-  if (row.isMe) return 'is-me'
-  if (row.lapsDelta !== 0) return row.lapsDelta > 0 ? 'is-ahead' : 'is-behind'
-  if (row.gapMs == null || !Number.isFinite(row.gapMs)) return 'is-me'
-  return row.gapMs >= 0 ? 'is-ahead' : 'is-behind'
-}
 </script>
 
 <template>
@@ -244,14 +247,13 @@ function gapClass(row: { isMe: boolean; gapMs: number | null; lapsDelta: number 
           <img v-if="logoOf(row.carId)" :src="logoOf(row.carId)!" alt="" />
           <span v-else class="logo-fallback">?</span>
         </span>
-        <span class="name" :class="{ 'is-me': row.isMe }">{{ row.driverName }}</span>
+        <span class="name" :class="{ 'is-me': row.isMe }">{{ shortName(row.driverName) }}</span>
         <span class="best" :class="{ 'is-fastest': row.carEntryId === fastestEntryId, 'is-me': row.isMe }">{{ lapText(row.bestLapMs) }}</span>
         <span class="last" :class="{ 'is-me': row.isMe }">
           <!-- 刚冲线 → 5s 内**改显示**与我的差值；之后恢复上一圈圈速 -->
           <span v-if="diffActive(row) && lastDiffOf(row)" class="lap-diff" :class="lastDiffOf(row)!.cls">{{ lastDiffOf(row)!.text }}</span>
           <template v-else>{{ lapText(row.lastLapMs) }}</template>
         </span>
-        <span class="gap" :class="gapClass(row)">{{ gapText(row) }}</span>
         <span class="pit-cell">
           <span v-if="isInPit(row)" class="pit-mark">P</span>
         </span>
@@ -276,7 +278,7 @@ function gapClass(row: { isMe: boolean; gapMs: number | null; lapsDelta: number 
   font-variant-numeric: tabular-nums;
   display: grid;
   /* 排名 | 车号 | logo | 车手名 | 最快圈 | 上一圈 | 秒差 —— 全部行共用同一套列 */
-  grid-template-columns: max-content max-content max-content max-content max-content max-content max-content max-content;
+  grid-template-columns: max-content max-content max-content max-content max-content max-content max-content;
   align-items: center;
   column-gap: 8px;
   row-gap: 3px;
@@ -337,6 +339,9 @@ function gapClass(row: { isMe: boolean; gapMs: number | null; lapsDelta: number 
 }
 .name {
   min-width: 5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .best,
 .last {

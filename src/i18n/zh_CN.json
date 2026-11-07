@@ -634,6 +634,7 @@
     "fastestLapOnlyOnNewTip": "仅在刷新最快圈时显示",
     "brakePointSound": "声音提示",
     "chartSpeed": "图表流速",
+    "dashRpmLamps": "显示转速灯",
     "hideWhenPaused": "游戏暂停时隐藏遥测窗",
     "hideWhenPausedTip": "游戏暂停或没有遥测数据时整体隐藏全部遥测窗；各自的显隐与位置会被保留，回到赛道后原样恢复。",
     "displacementMode": "常显模式",

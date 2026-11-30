@@ -59,7 +59,8 @@ const state = ref<MainOverlayPayload>({
   items: [],
   displays: [],
 })
-const selectedKey = ref(OVERLAY_WIDGETS[0]?.id || '')
+// 默认选中「总设置」：'__general__' 就是下面 GENERAL_KEY 的字面值（那个常量声明在后面）
+const selectedKey = ref('__general__')
 
 let unsubState: (() => void) | undefined
 

@@ -379,6 +379,20 @@ watch(
         </mdui-button-icon>
       </mdui-tooltip>
 
+      <mdui-tooltip :content="translate('overlay.title')" placement="right">
+        <mdui-button-icon
+          class="mb-2"
+          :class="{
+            'bg-[rgb(var(--mdui-color-primary))] text-[rgb(var(--mdui-color-on-primary))]':
+              mode == 8,
+          }"
+          @click="nav(8)"
+        >
+          <mdui-icon-layers--rounded></mdui-icon-layers--rounded>
+        </mdui-button-icon>
+      </mdui-tooltip>
+
+
       <mdui-tooltip :content="translate('general.bop')" placement="right">
         <mdui-button-icon
           class="mb-2"
@@ -487,19 +501,6 @@ watch(
             class="absolute right-0 top-0 w-2.5 h-2.5 bg-green-500 dark:bg-green-400"
           ></mdui-badge>
         </div>
-      </mdui-tooltip>
-
-      <mdui-tooltip :content="translate('overlay.title')" placement="right">
-        <mdui-button-icon
-          class="mb-2"
-          :class="{
-            'bg-[rgb(var(--mdui-color-primary))] text-[rgb(var(--mdui-color-on-primary))]':
-              mode == 8,
-          }"
-          @click="nav(8)"
-        >
-          <mdui-icon-layers--rounded></mdui-icon-layers--rounded>
-        </mdui-button-icon>
       </mdui-tooltip>
 
       <mdui-tooltip

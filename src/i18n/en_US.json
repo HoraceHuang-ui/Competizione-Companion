@@ -586,6 +586,7 @@
     "page4li4": "Share setups as setup codes, or import from others' setup codes;",
     "page4li5": "Import multiple json/folders/zip files and batch import them into the game.",
     "page5desc": "On this page, you can view the LFM BoP for each track and car model, along with their BoP target lap times and predicted lap speeds. You can also export BoP data as bop.json or preset.pre for easy import into server settings.",
+    "pageWidgetsDesc": "Here you can enable many kinds of overlay widgets on top of the game. They show data that the game exposes and data it does not, giving you a more consistent experience across cars and richer, more intuitive information to help you plan your race.",
     "page6desc": "On this page, you can input an accident description, and Competizione Companion x PXN will automatically match it with entries in the 「HiPole Racing Online League Competition Rules」to help you efficiently draft complaint messages.",
     "page7desc": "On this page, you can import your custom livery files and fill in HiPole race info, and Competizione Companion x PXN will generate a compressed zip that totally meets HiPole custom livery standards.",
     "page8desc": "Competizione Companion has implemented AI! Now click the AI button in the bottom-left corner to start a conversation! If you encounter any problems when driving, feel free to ask her for advice; or you may just chat with her when feeling bored!",

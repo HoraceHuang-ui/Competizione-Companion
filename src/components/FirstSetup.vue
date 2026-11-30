@@ -11,6 +11,7 @@ import '@mdui/icons/help-outline--rounded.js'
 import '@mdui/icons/cell-tower--rounded.js'
 import '@mdui/icons/view-list--rounded.js'
 import '@mdui/icons/display-settings--rounded.js'
+import '@mdui/icons/layers--rounded.js'
 import '@mdui/icons/settings--rounded.js'
 import '@mdui/icons/send--rounded.js'
 import '@mdui/icons/balance--rounded.js'
@@ -51,7 +52,7 @@ const closeDialog = () => {
       class="w-full flex flex-row justify-between items-center"
     >
       <div>{{ $t('tutorial.title') }}</div>
-      <mdui-button-icon v-if="helpPage === 9" @click="closeDialog">
+      <mdui-button-icon v-if="helpPage === 10" @click="closeDialog">
         <mdui-icon-close--rounded></mdui-icon-close--rounded>
       </mdui-button-icon>
     </div>
@@ -169,6 +170,20 @@ const closeDialog = () => {
       </div>
       <div class="help-item">
         <div class="mb-2 text-left w-full title flex flex-row items-center">
+          <mdui-icon-layers--rounded
+            class="bg-[rgb(var(--mdui-color-primary))] text-[rgb(var(--mdui-color-on-primary))] rounded-full size-8 p-1"
+          ></mdui-icon-layers--rounded>
+          <div>
+            <span class="text-[rgb(var(--mdui-color-primary))] font-bold">
+        {{ `「${$t('overlay.title')}」` }}</span
+            >
+            {{ $t('tutorial.pageDesc') }}
+          </div>
+        </div>
+        <div class="ml-10">{{ $t('tutorial.pageWidgetsDesc') }}</div>
+      </div>
+      <div class="help-item">
+        <div class="mb-2 text-left w-full title flex flex-row items-center">
           <mdui-icon-balance--rounded
             class="bg-[rgb(var(--mdui-color-primary))] text-[rgb(var(--mdui-color-on-primary))] rounded-full size-8 p-1"
           ></mdui-icon-balance--rounded>
@@ -246,7 +261,7 @@ const closeDialog = () => {
     <Pagination
       type="horizontal"
       v-model="helpPage"
-      :total="9"
+      :total="10"
       :page-size="1"
     ></Pagination>
   </mdui-dialog>

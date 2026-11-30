@@ -6,45 +6,6 @@ import os from 'node:os'
 import brotli from 'brotli-compress'
 import axios from 'axios'
 import fs, { promises as fsPromises } from 'fs'
-
-// ---------------------------------------------------------------------------
-// ⚠️ 临时：只放行下面这些前缀的日志（用户要求）。
-//    · 全部恢复：把 keepAll 改成 true（数组就无所谓了）
-//    · 全部静音：把数组改成 [] （keep 恒为 false）
-// ---------------------------------------------------------------------------
-const keepAll = false
-const LOG_ALLOW_PREFIXES: string[] = [
-  '[car data mark]',
-  '[pitassist]',
-]
-if (!keepAll) {
-  const keep = (args: unknown[]) =>
-    args.some(
-      a => typeof a === "string" && LOG_ALLOW_PREFIXES.some(x => (a as string).includes(x)),
-    )
-  const orig = {
-    log: console.log.bind(console),
-    warn: console.warn.bind(console),
-    info: console.info.bind(console),
-    debug: console.debug.bind(console),
-    error: console.error.bind(console),
-  }
-  console.log = (...a: unknown[]) => {
-    if (keep(a)) orig.log(...a)
-  }
-  console.warn = (...a: unknown[]) => {
-    if (keep(a)) orig.warn(...a)
-  }
-  console.info = (...a: unknown[]) => {
-    if (keep(a)) orig.info(...a)
-  }
-  console.debug = (...a: unknown[]) => {
-    if (keep(a)) orig.debug(...a)
-  }
-  console.error = (...a: unknown[]) => {
-    if (keep(a)) orig.error(...a)
-  }
-}
 import { initAccConnector } from './accConnector'
 import { initAiStream } from './ai'
 import { initOverlay, shutdownOverlay, getOverlayWindows, setGamePaused, setAccRunning } from './overlay'
@@ -109,6 +70,17 @@ if (os.release().startsWith('6.1')) app.disableHardwareAcceleration()
 // Set application name for Windows 10+ notifications
 if (process.platform === 'win32') app.setAppUserModelId(app.getName())
 
+// ---------------------------------------------------------------------------
+// 关闭 Chromium 的后台降频（用户反馈：本应用主窗口在前台时遥测窗流畅，
+// 主窗口退到后台（正常开车工况）遥测窗就明显掉帧，游戏本身不卡）。
+// 原因是 Chromium 会按"应用是否有前台窗口"整体降低后台渲染进程的定时器/rAF 频率，
+// 这一组开关是 Electron 官方推荐的关法；覆盖层窗口另有 backgroundThrottling: false。
+// 必须在 app ready 之前设置。
+// ---------------------------------------------------------------------------
+app.commandLine.appendSwitch('disable-renderer-backgrounding')
+app.commandLine.appendSwitch('disable-background-timer-throttling')
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
   process.exit(0)
@@ -165,23 +137,13 @@ async function createWindow() {
     onAccRunningChange: setAccRunning,
   })
   // ACC UDP 广播配置：每次启动都静默检查一遍（缺了就补、关了就开）。
-  // 车号 / 评级 / 组别内名次与车数 只能从这个广播拿，所以要保证它一直是打开的；
-  // 只在改动时打日志，用户无感（详见 acc-broadcast-config.ts）。
-  {
-    const result = ensureBroadcastConfig(app.getPath('documents'), message =>
-      console.log(message),
-    )
-    if (result.reason === 'ok') {
-      console.log(
-        `[broadcast] 配置正常：${result.file}（端口 ${result.port}），无需改动`,
-      )
-    }
-  }
+  // 车号 / 评级 / 组别内名次与车数 只能从这个广播拿，所以要保证它一直是打开的（详见 acc-broadcast-config.ts）。
+  ensureBroadcastConfig(app.getPath('documents'), () => {})
   // UDP 广播监听：注册 ACC 的 broadcasting（拿车号/评级/组别内名次与车数）。
   // 注册失败（游戏没开广播 / 游戏启动后改过密码）会自动周期重试，游戏重启后自动接上。
   // 「刹车点」历史数据：加载磁盘 + 注册 IPC
   initBrakePoints()
-  initBroadcast({ documentsDir: app.getPath('documents'), logger: message => console.log(message) })
+  initBroadcast({ documentsDir: app.getPath('documents') })
   // if (store.get('max')) {
   //   win.maximize()
   // }
@@ -447,20 +409,15 @@ async function createWindow() {
   })
 
   ipcMain.handle('dialog:showAndCopy', async (_event, options) => {
-    try {
-      const result = await dialog.showOpenDialog(win, options)
-      if (!result.canceled && result.filePaths.length > 0) {
-        const sourcePath = result.filePaths[0]
-        const data = await fsPromises
-          .readFile(sourcePath, 'base64')
-          .then(data => `data:image/png;base64,${data}`)
-        return await base64ToImg(data)
-      } else {
-        return ''
-      }
-    } catch (err) {
-      console.error('Error copying image:', err)
-      throw err
+    const result = await dialog.showOpenDialog(win, options)
+    if (!result.canceled && result.filePaths.length > 0) {
+      const sourcePath = result.filePaths[0]
+      const data = await fsPromises
+        .readFile(sourcePath, 'base64')
+        .then(data => `data:image/png;base64,${data}`)
+      return await base64ToImg(data)
+    } else {
+      return ''
     }
   })
 
@@ -472,39 +429,21 @@ async function createWindow() {
     const buffer = Buffer.from(matches[2], 'base64')
     const userDataPath = app.getPath('userData')
     const filePath = path.join(userDataPath, 'bg.png')
-    try {
-      await fsPromises.writeFile(filePath, buffer as any)
-      return filePath
-    } catch (err) {
-      console.error('Failed to write image file:', err)
-      throw err
-    }
+    await fsPromises.writeFile(filePath, buffer as any)
+    return filePath
   }
 
-  ipcMain.handle('img:base64ToImg', async (_event, base64Str) => {
-    try {
-      return await base64ToImg(base64Str)
-    } catch (err) {
-      console.error('Error converting base64 to image:', err)
-      throw err
-    }
-  })
+  ipcMain.handle('img:base64ToImg', async (_event, base64Str) => base64ToImg(base64Str))
 
   ipcMain.handle('img:getBgBase64', async () => {
     const userDataPath = app.getPath('userData')
     const filePath = path.join(userDataPath, 'bg.png')
-    try {
-      if (fs.existsSync(filePath)) {
-        return await fs.promises
-          .readFile(filePath, 'base64')
-          .then(data => `data:image/png;base64,${data}`)
-      } else {
-        throw new Error('Background image does not exist')
-      }
-    } catch (err) {
-      console.error('Error reading background image:', err)
-      throw err
+    if (!fs.existsSync(filePath)) {
+      throw new Error('Background image does not exist')
     }
+    return await fs.promises
+      .readFile(filePath, 'base64')
+      .then(data => `data:image/png;base64,${data}`)
   })
 
   ipcMain.handle(
@@ -617,69 +556,7 @@ async function createWindow() {
 }
 
 
-/**
- * 把**本应用**所有进程的优先级降到「低于正常」（Normal → Below Normal，用户要求）。
- * 目的：和游戏抢 CPU/GPU 时让游戏优先。Windows 下 os.setPriority 映射到 SetPriorityClass。
- *   · 只影响本应用，不动游戏进程
- *   · 用 app.getAppMetrics() 覆盖渲染进程 / GPU / utility（覆盖层窗口的渲染进程也在内）
- *   · 定时复查：覆盖层窗口的渲染进程是后建的，需要补设
- *   · 任何失败都只打日志，绝不影响运行
- */
-const LOWER_PRIORITY_MS = 5_000
-function lowerProcessPriority(reason: string) {
-  try {
-    // ⚠️ 主进程 tsconfig 的 target 不支持 Set 迭代，所以用数组 + indexOf 去重
-    const pids: number[] = [process.pid]
-    for (const m of app.getAppMetrics()) {
-      if (pids.indexOf(m.pid) < 0) pids.push(m.pid)
-    }
-    let ok = 0
-    for (const pid of pids) {
-      try {
-        if (os.getPriority(pid) !== os.constants.priority.PRIORITY_BELOW_NORMAL) {
-          os.setPriority(pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
-        }
-        ok++
-      } catch {
-        // 进程可能已退出 → 忽略
-      }
-    }
-    console.log(`[priority] 已把 ${ok} 个进程设为「低于正常」（${reason}）`)
-  } catch (e) {
-    console.warn('[priority] 设置进程优先级失败（已忽略）:', e)
-  }
-}
-
 app.whenReady().then(createWindow)
-
-// 启动即降到「低于正常」，并每 5s 复查（覆盖层窗口的渲染进程是后建的）
-app.whenReady().then(() => {
-  lowerProcessPriority('启动')
-  const timer = setInterval(() => lowerProcessPriority('定时复查'), LOWER_PRIORITY_MS)
-  // 别让这个定时器把主进程拴住
-  ;(timer as unknown as { unref?: () => void }).unref?.()
-})
-
-
-
-// ---- 焦点诊断（用户报告：某些时刻游戏会自我限流，怀疑被抢焦点）----
-// 只在焦点变化时打一行（ASCII），用于定位到底是哪个窗口抢走了焦点
-app.on('browser-window-focus', (_event, win) => {
-  try {
-    const title = typeof win?.getTitle === 'function' ? win.getTitle() : ''
-    console.log('[focus] gained: "' + title + '" id=' + String(win?.id ?? '?'))
-  } catch {
-    console.log('[focus] gained: (unknown window)')
-  }
-})
-app.on('browser-window-blur', (_event, win) => {
-  try {
-    const title = typeof win?.getTitle === 'function' ? win.getTitle() : ''
-    console.log('[focus] lost:   "' + title + '" id=' + String(win?.id ?? '?'))
-  } catch {
-    console.log('[focus] lost:   (unknown window)')
-  }
-})
 
 // 退出前把「刹车点」的合并写落盘
 app.on('will-quit', () => flushBrakePoints())

@@ -12,6 +12,8 @@
 // 真正暂停时物理页会一直冻着，所以等一小会儿再下结论，代价只是晚 0.8 秒。
 // ---------------------------------------------------------------------------
 
+import { sameValue } from '../../src/overlay/sameValue'
+
 /** 判定所需的最小字段集（完整快照也满足这个结构） */
 export interface PauseFrame {
   packetId: number
@@ -47,13 +49,23 @@ export function isBlankFrame(s: PauseFrame): boolean {
   return allZero(s.brakeTemp) && allZero(s.padLife) && s.speedKmh === 0 && s.rpms === 0
 }
 
-/** 只比"数据"，忽略 packetId：相同即说明物理页被冻结 */
+/**
+ * 只比"数据"，忽略 packetId：相同即说明物理页被冻结。
+ * 比的是**整帧所有字段**（主进程喂进来的是完整快照，不只 PauseFrame 那几项）——
+ * 与早先的 `JSON.stringify` 对比口径一致，只是不再每帧分配两份字符串。
+ */
 export function sameData(a: PauseFrame, b: PauseFrame): boolean {
-  const strip = (f: PauseFrame) => {
-    const { packetId: _ignored, ...rest } = f
-    return rest
+  const ra = a as unknown as Record<string, unknown>
+  const rb = b as unknown as Record<string, unknown>
+  for (const key in ra) {
+    if (key === 'packetId') continue
+    if (!sameValue(ra[key], rb[key])) return false
   }
-  return JSON.stringify(strip(a)) === JSON.stringify(strip(b))
+  for (const key in rb) {
+    // 一边缺键、另一边是 undefined：JSON.stringify 口径下两者相同
+    if (key !== 'packetId' && !(key in ra) && rb[key] !== undefined) return false
+  }
+  return true
 }
 
 export type FrameVerdict = 'ok' | 'blank' | 'frozen'

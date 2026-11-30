@@ -1,0 +1,1808 @@
+ACC Shared Memory 官方字段说明（从 ACCSharedMemoryDocumentationV1.8.12.pdf 抽取，仅作检索用；权威以 PDF 原文为准）
+每行是一个表格单元格：通常顺序为「类型 / 字段名 / 官方说明」，直接 grep 字段名即可在紧邻行看到说明。
+
+ACC Shared Memory v1.8.12
+Field is working as intended
+Field is not used by ACC
+New / reworked entry(/ies) since last build
+* indicates double fields
+Order of wheels:
+Front Left
+FL
+Front Right
+FR
+Rear Left
+RL
+Rear Right
+RR
+SPageFilePhysics
+The following members change at each graphic step. They all refer to the players car.
+int packetId
+Current step index
+float gas
+Gas pedal input value (from -0 to 1.0)
+float brake
+Brake pedal input value (from -0 to 1.0)
+float fuel
+Amount of fuel remaining in kg
+int gear
+Current gear
+int rpm
+Engine revolutions per minute
+float steerAngle
+Steering input value (from -1.0 to 1.0)
+float speedKmh
+Car speed in km/h
+float velocity[3]
+Car velocity vector in global coordinates
+float accG[3]
+Car acceleration vector in global coordinates
+float wheelSlip[4]
+Tyre slip for each tyre  [FL, FR, RL, RR]
+float wheelLoad[4]
+Wheel load for each tyre [FL, FR, RL, RR]
+float wheelPressure[4]
+Tyre pressure [FL, FR, RL, RR]
+float wheelAngularSpeed[4]
+Wheel angular speed in rad/s  [FL, FR, RL, RR]
+float tyreWear[4]
+Tyre wear [FL, FR, RL, RR]
+float tyreDirtyLevel[4]
+Dirt accumulated on tyre surface [FL, FR, RL, RR]
+float TyreCoreTemp[4] *
+Tyre rubber core temperature [FL, FR, RL, RR]
+float camberRAD[4]
+Wheels camber in radians [FL, FR, RL, RR]
+float suspensionTravel[4]
+Suspension travel [FL, FR, RL, RR]
+float drs
+DRS on
+float tc **
+TC in action
+float heading
+Car yaw orientation
+float pitch
+Car pitch orientation
+float roll
+Car roll orientation
+float cgHeight
+Centre of gravity height
+float carDamage[5]
+Car damage: front 0, rear 1, left 2, right 3, centre 4
+int numberOfTyresOut
+Number of tyres out of track
+int pitLimiterOn
+Pit limiter is on
+float abs ***
+ABS in action
+float kersCharge
+Not used in ACC
+float kersInput
+Not used in ACC
+int autoshifterOn
+Automatic transmission on
+float rideHeight[2]
+Ride height: 0 front, 1 rear
+float turboBoost
+Car turbo level
+float ballast
+Car ballast in kg / Not implemented
+float airDensity
+Air density
+float airTemp
+Air temperature
+float roadTemp
+Road temperature
+float localAngularVel[3]
+Car angular velocity vector in local coordinates
+float finalFF
+Force feedback signal
+float performanceMeter
+Not used in ACC
+int engineBrake
+Not used in ACC
+int ersRecoveryLevel
+Not used in ACC
+int ersPowerLevel
+Not used in ACC
+int ersHeatCharging
+Not used in ACC
+int ersIsCharging
+Not used in ACC
+float kersCurrentKJ
+Not used in ACC
+int drsAvailable
+Not used in ACC
+int drsEnabled
+Not used in ACC
+float brakeTemp[4]
+Brake discs temperatures
+float clutch
+Clutch pedal input value (from -0 to 1.0)
+float tyreTempI[4]
+Not shown in ACC
+float tyreTempM[4]
+Not shown in ACC
+float tyreTempO[4]
+Not shown in ACC
+int isAIControlled
+Car is controlled by the AI
+float tyreContactPoint[4][3]
+Tyre contact point global coordinates [FL, FR, RL, RR] [x,y,z]
+float tyreContactNormal[4][3]
+Tyre contact normal  [FL, FR, RL, RR] [x,y,z]
+Float tyreContactHeading[4][3]
+Tyre contact heading  [FL, FR, RL, RR] [x,y,z]
+float brakeBias
+Front brake bias, see Appendix 4
+float localVelocity[3]
+Car velocity vector in local coordinates
+int P2PActivation
+Not used in ACC
+int P2PStatus
+Not used in ACC
+float currentMaxRpm
+Maximum engine rpm
+float mz[4]
+Not shown in ACC
+float fx[4]
+Not shown in ACC
+float fy[4]
+Not shown in ACC
+float slipRatio[4]
+Tyre slip ratio [FL, FR, RL, RR] in radians
+float slipAngle[4]
+Tyre slip angle [FL, FR, RL, RR]
+int tcinAction **
+TC in action
+int absInAction ***
+ABS in action
+float suspensionDamage[4]
+Suspensions damage levels [FL, FR, RL, RR]
+float tyreTemp[4] *
+Tyres core temperatures [FL, FR, RL, RR]
+float waterTemp
+Water Temperature
+float brakePressure[4]
+Brake pressure [FL, FR, RL, RR] see Appendix 2 de-DEint frontBrakeCompound
+Brake pad compund front de-DEint rearBrakeCompound
+Brake pad compund rear de-DEfloat padLife[4]
+Brake pad wear [FL, FR, RL, RR] de-DEfloat discLife[4]
+Brake disk wear [FL, FR, RL, RR]
+int ignitionOn
+Ignition switch set to on?
+int starterEngineOn
+Starter Switch set to on?
+int isEngineRunning
+Engine running?
+float kerbVibration
+vibrations sent to the FFB, could be used for motion rigs
+float slipVibrations
+vibrations sent to the FFB, could be used for motion rigs
+float gVibrations
+vibrations sent to the FFB, could be used for motion rigs
+float absVibrations
+vibrations sent to the FFB, could be used for motion rigs
+SPageFileGraphic
+The following members are updated at each graphical step. They mostly refer to players car except for carCoordinates and carID, which refer to the cars currently on track.
+int packetId
+Current step index
+ACC_STATUS status
+See enums ACC_STATUS
+ACC_SESSION_TYPE session
+See enums ACC_SESSION_TYPE
+wchar_t currentTime[15]
+Current lap time in wide character
+wchar_t lastTime[15]
+Last lap time in wide character
+wchar_t bestTime[15]
+Best lap time in wide character
+wchar_t split[15]
+Last split time in wide character
+int completedLaps *
+No of completed laps
+int position
+Current player position
+int iCurrentTime
+Current lap time in milliseconds
+int iLastTime
+Last lap time in milliseconds
+int iBestTime
+Best lap time in milliseconds
+float sessionTimeLeft
+Session time left
+float distanceTraveled
+Distance travelled in the current stint
+int isInPit
+Car is pitting
+int currentSectorIndex
+Current track sector
+int lastSectorTime
+Last sector time in milliseconds
+int numberOfLaps *
+Number of completed laps
+wchar_t tyreCompound[33]
+Tyre compound used
+float replayTimeMultiplier
+Not used in ACC
+float normalizedCarPosition
+Car position on track spline (0.0 start to 1.0 finish)
+int activeCars
+Number of cars on track
+float carCoordinates[60][3]
+Coordinates of cars on track
+int carID[60]
+Car IDs of cars on track
+int playerCarID
+Player Car ID
+float penaltyTime
+Penalty time to wait
+ACC_FLAG_TYPE flag
+See enums ACC_FLAG_TYPE
+ACC_PENALTY_TYPE penalty
+See enums ACC_PENALTY_TYPE
+int idealLineOn
+Ideal line on
+int isInPitLane
+Car is in pit lane
+float surfaceGrip
+Ideal line friction coefficient
+int mandatoryPitDone
+Mandatory pit is completed
+float windSpeed
+Wind speed in m/s
+float windDirection
+wind direction in radians
+int isSetupMenuVisible
+Car is working on setup
+int mainDisplayIndex
+current car main display index, see Appendix 1
+int secondaryDisplyIndex
+current car secondary display index
+int TC
+Traction control level
+int TCCUT
+Traction control cut level
+int EngineMap
+Current engine map
+int ABS
+ABS level
+float fuelXLap
+Average fuel consumed per lap in liters
+int rainLights
+Rain lights on
+int flashingLights
+Flashing lights on
+int lightsStage
+Current lights stage
+float exhaustTemperature
+Exhaust temperature
+int wiperLV
+Current wiper stage
+int driverStintTotalTimeLeft
+Time the driver is allowed to drive/race (ms)
+int driverStintTimeLeft
+Time the driver is allowed to drive/stint (ms)
+int rainTyres
+Are rain tyres equipped
+int sessionIndex
+float usedFuel
+Used fuel since last time refueling
+wchar_t deltaLapTime[15]
+Delta time in wide character
+int iDeltaLapTime
+Delta time time in milliseconds
+wchar_t estimatedLapTime [15]
+Estimated lap time in milliseconds
+int iEstimatedLapTime
+Estimated lap time in wide character
+int isDeltaPositive
+Delta positive (1) or negative (0)
+int iSplit
+Last split time in milliseconds
+int isValidLap
+Check if Lap is valid for timing
+float fuelEstimatedLaps
+Laps possible with current fuel level
+wchar_t trackStatus[33]
+Status of track
+int missingMandatoryPits
+Mandatory pitstops the player still has to do de-DEfloat Clock
+Time of day in seconds de-DEint directionLightsLeft
+Is Blinker left on de-DEint directionLightsRight
+Is Blinker right on
+int GlobalYellow
+Yellow Flag is out?
+Int GlobalYellow1
+Yellow Flag in Sector 1 is out?
+int GlobalYellow2
+Yellow Flag in Sector 2 is out?
+int GlobalYellow3
+Yellow Flag in Sector 3 is out?
+int GlobalWhite
+White Flag is out?
+int GlobalGreen
+Green Flag is out?
+int GlobalChequered
+Checkered Flag is out?
+int GlobalRed
+Red Flag is out?
+int mfdTyreSet
+# of tyre set on the MFD
+float mfdFuelToAdd
+How much fuel to add on the MFD
+float mfdTyrePressureLF
+Tyre pressure left front on the MFD
+float mfdTyrePressureRF
+Tyre pressure right front on the MFD
+float mfdTyrePressureLR
+Tyre pressure left rear on the MFD
+float mfdTyrePressureRR
+Tyre pressure right rear on the MFD
+ACC_TRACK_GRIP_STATUS trackGripStatus
+See enums ACC_TRACK_GRIP_STATUS
+ACC_RAIN_INTENSITY rainIntensity
+See enums ACC_RAIN_INTENSITY
+ACC_RAIN_INTENSITY rainIntensityIn10min
+See enums ACC_RAIN_INTENSITY
+ACC_RAIN_INTENSITY rainIntensityIn30min
+See enums ACC_RAIN_INTENSITY
+int currentTyreSet
+Tyre Set currently in use
+int strategyTyreSet
+Next Tyre set per strategy
+int gapAhead
+Distance in ms to car in front
+int gapBehind
+Distance in ms to car behind
+SPageFileStatic
+The following members are initialized when the instance starts and never changes until the instance is closed.
+wchar_t smVersion[15]
+Shared memory version
+wchar_t acVersion[15]
+Assetto Corsa version
+int numberOfSessions
+Number of sessions
+int numCars
+Number of cars
+wchar_t carModel[33]
+Player car model see Appendix 2
+wchar_t track[33]
+Track name
+wchar_t playerName[33]
+Player name
+wchar_t playerSurname[33]
+Player surname
+wchar_t playerNick[33]
+Player nickname
+int sectorCount
+Number of sectors
+float maxTorque
+Not shown in ACC
+float maxPower
+Not shown in ACC
+int maxRpm
+Maximum rpm
+float maxFuel
+Maximum fuel tank capacity
+float suspensionMaxTravel[4]
+Not shown in ACC
+float tyreRadius[4]
+Not shown in ACC
+float maxTurboBoost
+Maximum turbo boost
+float deprecated_1
+float deprecated_2
+int penaltiesEnabled
+Penalties enabled
+float aidFuelRate
+Fuel consumption rate
+float aidTireRate
+Tyre wear rate
+float aidMechanicalDamage
+Mechanical damage rate
+float AllowTyreBlankets
+Not allowed in Blancpain endurance series
+float aidStability
+Stability control used
+int aidAutoclutch
+Auto clutch used
+int aidAutoBlip
+Always true in ACC
+int hasDRS
+Not used in ACC
+int hasERS
+Not used in ACC
+int hasKERS
+Not used in ACC
+float kersMaxJ
+Not used in ACC
+int engineBrakeSettingsCount
+Not used in ACC
+int ersPowerControllerCount
+Not used in ACC
+float trackSplineLength
+Not used in ACC
+wchar_t trackConfiguration
+Not used in ACC
+float ersMaxJ
+Not used in ACC
+int isTimedRace
+Not used in ACC
+int hasExtraLap
+Not used in ACC
+wchar_t carSkin[33]
+Not used in ACC
+int reversedGridPositions
+Not used in ACC
+int PitWindowStart
+Pit window opening time
+int PitWindowEnd
+Pit windows closing time
+int isOnline
+If is a multiplayer session
+wchar_t dryTyresName[33]
+Name of the dry tyres
+wchar_t wetTyresName[33]
+Name of the wet tyres
+de-DEEnums de-DE de-DEACC_FLAG_TYPE
+ACC_NO_FLAG = 0
+ACC_BLUE_FLAG = 1
+ACC_YELLOW_FLAG = 2
+ACC_BLACK_FLAG = 3
+ACC_WHITE_FLAG = 4
+ACC_CHECKERED_FLAG = 5
+ACC_PENALTY_FLAG = 6
+ACC_GREEN_FLAG = 7
+ACC_ORANGE_FLAG = 8
+de-DEACC_PENALTY_TYPE
+ACC_None = 0
+ACC_DriveThrough_Cutting = 1
+ACC_StopAndGo_10_Cutting = 2
+ACC_StopAndGo_20_Cutting = 3
+ACC_StopAndGo_30_Cutting = 4
+ACC_Disqualified_Cutting = 5
+ACC_RemoveBestLaptime_Cutting = 6
+ACC_DriveThrough_PitSpeeding = 7
+ACC_StopAndGo_10_PitSpeeding = 8
+ACC_StopAndGo_20_PitSpeeding = 9
+ACC_StopAndGo_30_PitSpeeding = 10
+ACC_Disqualified_PitSpeeding = 11
+ACC_RemoveBestLaptime_PitSpeeding = 12
+ACC_Disqualified_IgnoredMandatoryPit = 13
+ACC_PostRaceTime = 14
+ACC_Disqualified_Trolling = 15
+ACC_Disqualified_PitEntry = 16
+ACC_Disqualified_PitExit = 17
+ACC_Disqualified_Wrongway = 18
+ACC_DriveThrough_IgnoredDriverStint = 19
+ACC_Disqualified_IgnoredDriverStint = 20
+ACC_Disqualified_ExceededDriverStintLimit = 21
+de-DE de-DEACC_SESSION_TYPE
+ACC_UNKNOWN = -1
+ACC_PRACTICE = 0
+ACC_QUALIFY = 1
+ACC_RACE = 2
+ACC_HOTLAP = 3
+ACC_TIMEATTACK = 4
+ACC_DRIFT = 5
+ACC_DRAG = 6
+ACC_HOTSTINT = 7
+ACC_HOTSTINTSUPERPOLE = 8
+de-DEACC_STATUS
+ACC_OFF = 0
+ACC_REPLAY = 1
+ACC_LIVE = 2
+ACC_PAUSE = 3
+de-DEACC_WHEELS_TYPE
+ACC_FrontLeft = 0
+ACC_FrontRight = 1
+ACC_RearLeft = 2
+ACC_RearRight = 3
+de-DEACC_TRACK_GRIP_STATUS
+ACC_GREEN = 0
+ACC_FAST = 1
+ACC_OPTIMUM = 2
+ACC_GREASY = 3
+ACC_DAMP = 4
+ACC_WET = 5
+ACC_FLOODED = 6
+de-DEACC_RAIN_INTENSITY
+ACC_NO_RAIN = 0
+ACC_DRIZZLE = 1
+ACC_LIGHT_RAIN = 2
+ACC_MEDIUM_RAIN = 3
+ACC_HEAVY_RAIN = 4
+ACC_THUNDERSTORM = 5
+de-DE de-DEAppendix 1  mainDisplayIndex de-DE
+GT3 - 2018de-DE de-DE de-DEPage 1 de-DEPage 2 de-DEPage 3 de-DEPage 4
+Aston Martin Vantage V12 GT3 2013 de-DE0 de-DE1 de-DE  de-DE
+Audi R8 LMS 2015de-DE de-DE0 de-DE1 de-DE2 de-DE3
+Bentley Continental GT3 2015de-DE de-DE0 de-DE1 de-DE  de-DE
+Bentley Continental GT3 2018de-DE de-DE0 de-DE1 de-DE2 de-DE
+BMW M6 GT3 2017de-DE de-DE0 de-DE  de-DE  de-DE
+Emil Frey Jaguar G3 2012de-DE de-DE0 de-DE1 de-DE  de-DE
+Ferrari 488 GT3 2018de-DE de-DE0 de-DE1 de-DE2 de-DE
+Honda NSX GT3 2017de-DE de-DE0 de-DE  de-DE  de-DE
+Lamborghini Gallardo G3 Reiter 2017de-DE de-DE0 de-DE1 de-DE  de-DE
+Lamborghini Huracan GT3 2015de-DE de-DE4 de-DE0 de-DE2 de-DE3
+Lamborghini Huracan ST 2015de-DE de-DE0 de-DE  de-DE  de-DE
+Lexus RCF GT3 2016de-DE de-DE0 de-DE  de-DE  de-DE
+McLaren 650S GT3 2015de-DE de-DE0 de-DE1 de-DE2 de-DE4
+Mercedes AMG GT3 2015de-DE de-DE0 de-DE1 de-DE  de-DE
+Nissan GTR Nismo GT3 2015de-DE de-DE1 de-DE3 de-DE4 de-DE0
+Nissan GTR Nismo GT3 2018de-DE de-DE1 de-DE3 de-DE4 de-DE0
+Porsche 991 GT3 R 2018de-DE de-DE0 de-DE1 de-DE2 de-DE3
+Porsche9 91 II GT3 Cup 2017de-DE de-DE0 de-DE1 de-DE2 de-DE3 de-DE
+GT3 - 2019de-DE de-DE de-DEPage 1 de-DEPage 2 de-DEPage 3 de-DEPage 4
+Aston Martin V8 Vantage GT3 2019
+0
+Audi R8 LMS Evo 2019 de-DE1 de-DE2 de-DE3 de-DE0
+Honda NSX GT3 Evo 2019 de-DE0 de-DE de-DE de-DE
+Lamborghini Huracan GT3 EVO 2019 de-DE4 de-DE0 de-DE2 de-DE3
+McLaren 720S GT3 2019 de-DE0 de-DE1 de-DE2 de-DE3
+Porsche 911 II GT3 R 2019 de-DE1 de-DE2 de-DE3 de-DE0 de-DE
+GT4de-DE de-DE de-DEPage 1 de-DEPage 2 de-DEPage 3 de-DEPage 4 de-DEAlpine A110 GT4 2018
+de-DE0 de-DE de-DE de-DE
+Aston Martin Vantage AMR GT4 2018
+0
+1
+de-DEAudi R8 LMS GT4 2016
+de-DE0 de-DE1 de-DE de-DE de-DEBMW M4 GT42 018
+de-DE0 de-DE1 de-DE de-DE de-DEChevrolet Camaro GT4 R 2017 de-DE2 de-DE4 de-DE de-DE de-DEGinetta G55 GT4 2012 de-DE0 de-DE4 de-DE de-DE de-DEKtm Xbow GT4 2016 de-DE0 de-DE1 de-DE3 de-DE4 de-DEMaserati Gran Turismo MC GT4 2016 de-DE0 de-DE de-DE de-DE de-DEMcLaren 570s GT4 2016 de-DE0 de-DE de-DE de-DE de-DEMercedes AMG GT4 2016 de-DE0 de-DE1 de-DE de-DE de-DEPorsche 718 Cayman GT4 MR 2019 de-DE0 de-DE de-DE de-DE de-DE
+GT3  2020de-DE de-DE de-DEPage 1 de-DEPage 2 de-DEPage 3 de-DEPage 4
+Ferrari 488 GT3 Evo 2020 de-DE0 de-DE1 de-DE2 de-DE
+Mercedes AMG GT3 Evo 2020 de-DE0 de-DE1 de-DE  de-DE  de-DE
+GT3  2021de-DE de-DE de-DEPage 1 de-DEPage 2 de-DEPage 3 de-DEPage 4
+BMW M4 GT3 2021 de-DE0 de-DE1 de-DE de-DE de-DE
+Challengers Pack  2022de-DE de-DE de-DEPage 1 de-DEPage 2 de-DEPage 3 de-DEPage 4
+Audi R8 LMS Evo II 2022 de-DE0 de-DE1 de-DE2 de-DE
+BMW M2 Cup 2020 de-DE0 de-DE1 de-DE de-DE
+Ferrari 488 Challenge Evo 2020 de-DE0 de-DE1 de-DE2 de-DE
+Lamborghini Huracan ST Evo2 2021 de-DE0 de-DE de-DE de-DE
+Porsche 992 GT3 Cup 2021 de-DE0 de-DE1 de-DE3 de-DE de-DE de-DEAppendix 2  carModel de-DE de-DEGT3 - 2018 de-DEName
+de-DEKunos ID
+Aston Martin Vantage V12 GT3 2013 de-DEamr_v12_vantage_gt3
+Audi R8 LMS 2015de-DE de-DEaudi_r8_lms
+Bentley Continental GT3 2015de-DE de-DEbentley_continental_gt3_2016
+Bentley Continental GT3 2018de-DE de-DEbentley_continental_gt3_2018
+BMW M6 GT3 2017de-DE de-DEbmw_m6_gt3
+Emil Frey Jaguar G3 2012de-DE de-DEjaguar_g3
+Ferrari 488 GT3 2018de-DE de-DEferrari_488_gt3
+Honda NSX GT3 2017de-DE de-DEhonda_nsx_gt3
+Lamborghini Gallardo G3 Reiter 2017de-DE de-DElamborghini_gallardo_rex
+Lamborghini Huracan GT3 2015de-DE de-DElamborghini_huracan_gt3
+Lamborghini Huracan ST 2015de-DE de-DElamborghini_huracan_st
+Lexus RCF GT3 2016de-DE de-DElexus_rc_f_gt3
+McLaren 650S GT3 2015de-DE de-DEmclaren_650s_gt3
+Mercedes AMG GT3 2015de-DE de-DEmercedes_amg_gt3
+Nissan GTR Nismo GT3 2015de-DE de-DEnissan_gt_r_gt3_2017
+Nissan GTR Nismo GT3 2018de-DE de-DEnissan_gt_r_gt3_2018
+Porsche 991 GT3 R 2018de-DE de-DEporsche_991_gt3_r
+Porsche9 91 II GT3 Cup 2017de-DE de-DEporsche_991ii_gt3_cup
+de-DEGT3 -
+2019de-DE de-DEName
+de-DEKunos ID
+Aston Martin V8 Vantage GT3 2019 de-DEamr_v8_vantage_gt3
+Audi R8 LMS Evo 2019 de-DEaudi_r8_lms_evo
+Honda NSX GT3 Evo 2019 de-DEhonda_nsx_gt3_evo
+Lamborghini Huracan GT3 EVO 2019 de-DElamborghini_huracan_gt3_evo
+McLaren 720S GT3 2019 de-DEmclaren_720s_gt3
+Porsche 911 II GT3 R 2019 de-DEporsche_991ii_gt3_r de-DE
+GT4de-DE de-DEName de-DEKunos ID de-DEAlpine A110 GT4 2018
+de-DEalpine_a110_gt4
+Aston Martin Vantage AMR GT4 2018 de-DEamr_v8_vantage_gt4
+de-DEAudi R8 LMS GT4 2016
+de-DEaudi_r8_gt4 de-DEBMW M4 GT42 018
+de-DEbmw_m4_gt4 de-DEChevrolet Camaro GT4 R 2017
+de-DEchevrolet_camaro_gt4r de-DEGinetta G55 GT4 2012
+de-DEginetta_g55_gt4 de-DEKtm Xbow GT4 2016
+de-DEktm_xbow_gt4 de-DEMaserati Gran Turismo MC GT4 2016 de-DEmaserati_mc_gt4 de-DEMcLaren 570s GT4 2016 de-DEmclaren_570s_gt4 de-DEMercedes AMG GT4 2016 de-DEmercedes_amg_gt4 de-DEPorsche 718 Cayman GT4 MR 2019 de-DEporsche_718_cayman_gt4_mr de-DE
+GT3  2020de-DE de-DEName de-DEKunos ID
+Ferrari 488 GT3 Evo 2020de-DE de-DEferrari_488_gt3_evo
+Mercedes AMG GT3 Evo 2020de-DE de-DEmercedes_amg_gt3_evo de-DE
+GT3  2021de-DE de-DEName de-DEKunos ID
+BMW M4 vGT3 2021 de-DEbmw_m4_gt3 de-DE
+Challengers Pack  2022de-DE de-DEName de-DEKunos ID
+Audi R8 LMS Evo II 2022 en-GBaudi_r8_lms_evo_ii
+BMW M2 Cup 2020 de-DEbmw_m2_cs_racing
+Ferrari 488 Challenge Evo 2020 de-DEferrari_488_challenge_evo
+Lamborghini Huracan ST Evo2 2021 de-DElamborghini_huracan_st_evo2
+Porsche 992 GT3 Cup 2021 de-DEporsche_992_gt3_cup de-DE  de-DEAppendix 3  brakePressure de-DE de-DEGT3 - 2018
+Rear enginede-DE de-DEName de-DEDash Coefficient
+Front enginede-DE de-DE de-DEFront de-DERear
+Middle enginede-DE
+Aston Martin Vantage V12 GT3 2013
+7.9585 de-DE7.9585 de-DE
+Audi R8 LMS 2015 de-DE7.5980
+de-DE7.4855 de-DE
+Bentley Continental GT3 2015 de-DE7.9585
+de-DE7.9585 de-DE
+Bentley Continental GT3 2018 de-DE7.9585
+de-DE7.9585 de-DE
+BMW M6 GT3 2017 de-DE7.9585
+de-DE7.9585 de-DE
+Emil Frey Jaguar G3 2012 de-DE7.9585
+de-DE7.9585 de-DE
+Ferrari 488 GT3 2018 de-DE7.5980
+de-DE7.4855 de-DE
+Honda NSX GT3 2017 de-DE7.5980
+de-DE7.4855 de-DE
+Lamborghini Gallardo G3 Reiter 2017 de-DE7.5980
+de-DE7.4855 de-DE
+Lamborghini Huracan GT3 2015 de-DE7.5980
+de-DE7.4855 de-DE
+Lamborghini Huracan ST 2015 de-DE7.5980
+de-DE7.4855 de-DE
+Lexus RCF GT3 2016 de-DE7.9585
+de-DE7.9585 de-DE
+McLaren 650S GT3 2015 de-DE7.5980
+de-DE7.4855 de-DE
+Mercedes AMG GT3 2015 de-DE7.9585
+de-DE7.9585 de-DE
+Nissan GTR Nismo GT3 2015 de-DE7.9585
+de-DE7.9585 de-DE
+Nissan GTR Nismo GT3 2018 de-DE7.9585
+de-DE7.9585 de-DE
+Porsche 991 GT3 R 2018 de-DE7.1497 de-DE6.7715 de-DE
+Porsche9 91 II GT3 Cup 2017 de-DE7.1497 de-DE6.7715 de-DE de-DE de-DEGT3  2019
+Rear enginede-DE de-DEName de-DEDash Coefficient
+Front enginede-DE de-DE de-DEFront de-DERear
+Middle enginede-DE
+Aston Martin V8 Vantage GT3 2019en-GB
+7.9585de-DE
+7.9585de-DE
+Audi R8 LMS Evo 2019de-DE de-DE7.5980 de-DE7.4855
+Honda NSX GT3 Evo 2019de-DE de-DE7.5980 de-DE7.4855
+Lamborghini Huracan GT3 EVO 2019de-DE de-DE7.5980 de-DE7.4855
+McLaren 720S GT3 2019de-DE de-DE7.5980 de-DE7.4855
+Porsche 911 II GT3 R 2019de-DE de-DE7.1497 de-DE6.7715
+de-DE de-DE
+GT4de-DE
+Rear enginede-DE de-DEName de-DEDash Coefficient
+Front enginede-DE de-DE de-DEFront de-DERear
+Middle enginede-DE de-DEAlpine A110 GT4 2018
+de-DE10.0000 de-DE10.0000
+Aston Martin Vantage AMR GT4 2018 de-DE10.0000
+de-DE10.0000
+de-DEAudi R8 LMS GT4 2016
+de-DE10.0000 de-DE10.0000 de-DEBMW M4 GT42 018
+de-DE7.2886 de-DE10.0000 de-DEChevrolet Camaro GT4 R 2017
+de-DE10.0000 de-DE10.0000 de-DEGinetta G55 GT4 2012
+de-DE10.0000 de-DE10.0000 de-DEKtm Xbow GT4 2016
+de-DE10.0000 de-DE10.0000 de-DEMaserati Gran Turismo MC GT4 2016 de-DE7.7768 de-DE7.6142 de-DEMcLaren 570s GT4 2016
+de-DE10.0000 de-DE10.0000 de-DEMercedes AMG GT4 2016
+de-DE10.0000 de-DE10.0000
+Porsche 718 Cayman GT4 MR 2019
+10.0000
+10.0000
+GT3  2020de-DE
+Rear enginede-DE de-DEName de-DEDash Coefficient
+Front enginede-DE de-DE de-DEFront de-DERear
+Middle enginede-DE
+Ferrari 488 GT3 Evo 2020 de-DE7.5980 de-DE7.4855
+Mercedes AMG GT3 Evo 2020 de-DE7.9585 de-DE7.9585
+GT3  2021de-DE
+Rear enginede-DE de-DEName de-DEDash Coefficient
+Front enginede-DE de-DE de-DEFront de-DERear
+Middle enginede-DE
+BMW M4 GT3 2021 de-DE7.9585 de-DE7.9585
+Challengers Pack  2022de-DE
+Rear enginede-DE de-DEName de-DEDash Coefficient
+Front enginede-DE de-DE de-DEFront de-DERear
+Middle enginede-DE
+Audi R8 LMS Evo II 2022 de-DE7.5980 de-DE7.4855
+BMW M2 Cup 2020 de-DE7.2886 de-DE10.0000
+Ferrari 488 Challenge Evo 2020 de-DE7.5980 de-DE7.4855
+Lamborghini Huracan ST Evo2 2021 de-DE7.5980 de-DE7.4855
+Porsche 992 GT3 Cup 2021 de-DE7.1497
+de-DE6.7715
+de-DE de-DEAppendix 4  brakeBias de-DE de-DEGT3 - 2018 de-DEName de-DEDash Offset
+Aston Martin Vantage V12 GT3 2013 de-DE-7
+Audi R8 LMS 2015de-DE de-DE-14
+Bentley Continental GT3 2015de-DE de-DE-7
+Bentley Continental GT3 2018de-DE de-DE-7
+BMW M6 GT3 2017de-DE de-DE-15
+Emil Frey Jaguar G3 2012de-DE de-DE-7
+Ferrari 488 GT3 2018de-DE de-DE-17
+Honda NSX GT3 2017de-DE de-DE-14
+Lamborghini Gallardo G3 Reiter 2017de-DE de-DE-14
+Lamborghini Huracan GT3 2015de-DE de-DE-14
+Lamborghini Huracan ST 2015de-DE de-DE-14
+Lexus RCF GT3 2016de-DE de-DE-14
+McLaren 650S GT3 2015de-DE de-DE-17
+Mercedes AMG GT3 2015de-DE de-DE-14
+Nissan GTR Nismo GT3 2015de-DE de-DE-15
+Nissan GTR Nismo GT3 2018de-DE de-DE-15
+Porsche 991 GT3 R 2018de-DE de-DE-21
+Porsche9 91 II GT3 Cup 2017de-DE de-DE-5 de-DE de-DEGT3 -
+2019de-DE de-DEName de-DEDash Offset
+Aston Martin V8 Vantage GT3 2019 de-DE-7
+Audi R8 LMS Evo 2019 de-DE-14
+Honda NSX GT3 Evo 2019 de-DE-14
+Lamborghini Huracan GT3 EVO 2019 de-DE-14
+McLaren 720S GT3 2019 de-DE-17
+Porsche 911 II GT3 R 2019 de-DE-21 de-DE de-DEGT4 de-DEName de-DEDash Offset de-DEAlpine A110 GT4 2018 de-DE-15 en-GBAston Martin Vantage AMR GT4 2018 de-DE-20 de-DEAudi R8 LMS GT4 2016 de-DE-15 de-DEBMW M4 GT42 018 de-DE-22 de-DEChevrolet Camaro GT4 R 2017 de-DE-18 de-DEGinetta G55 GT4 2012 de-DE-18 de-DEKtm Xbow GT4 2016 de-DE-20 de-DEMaserati Gran Turismo MC GT4 2016 de-DE-15 de-DEMcLaren 570s GT4 2016 de-DE-9 de-DEMercedes AMG GT4 2016 de-DE-20 de-DEPorsche 718 Cayman GT4 MR 2019 de-DE-20 de-DE
+GT3  2020de-DE de-DEName de-DEDash Offset
+Ferrari 488 GT3 Evo 2020de-DE de-DE-17
+Mercedes AMG GT3 Evo 2020de-DE de-DE-14 de-DE
+GT3  2021de-DE de-DEName de-DEDash Offset
+BMW M4 GT3 de-DE-14 de-DE
+Challengers Pack  2022de-DE de-DEName de-DEDash Offset
+Audi R8 LMS Evo II 2022 de-DE-14
+BMW M2 Cup 2020 de-DE-17
+Ferrari 488 Challenge Evo 2020 de-DE-13
+Lamborghini Huracan ST Evo2 2021 de-DE-14
+Porsche 992 GT3 Cup 2021 de-DE-5 de-DE de-DE  de-DEAppendix 5  Max Steering Angle de-DE de-DEGT3 - 2018 de-DEName de-DEAngle
+Aston Martin Vantage V12 GT3 2013 de-DE320
+Audi R8 LMS 2015de-DE de-DE360
+Bentley Continental GT3 2015de-DE de-DE320
+Bentley Continental GT3 2018de-DE de-DE320
+BMW M6 GT3 2017de-DE de-DE283
+Emil Frey Jaguar G3 2012de-DE de-DE360
+Ferrari 488 GT3 2018de-DE de-DE240
+Honda NSX GT3 2017de-DE de-DE310
+Lamborghini Gallardo G3 Reiter 2017de-DE de-DE360
+Lamborghini Huracan GT3 2015de-DE de-DE310
+Lamborghini Huracan ST 2015de-DE de-DE310
+Lexus RCF GT3 2016de-DE de-DE320
+McLaren 650S GT3 2015de-DE de-DE240
+Mercedes AMG GT3 2015de-DE de-DE320
+Nissan GTR Nismo GT3 2015de-DE de-DE320
+Nissan GTR Nismo GT3 2018de-DE de-DE320
+Porsche 991 GT3 R 2018de-DE de-DE400
+Porsche9 91 II GT3 Cup 2017de-DE de-DE400 de-DE de-DEGT3 -
+2019de-DE de-DEName de-DEAngle
+Aston Martin V8 Vantage GT3 2019 de-DE320
+Audi R8 LMS Evo 2019 de-DE360
+Honda NSX GT3 Evo 2019 de-DE310
+Lamborghini Huracan GT3 EVO 2019 de-DE310
+McLaren 720S GT3 2019 de-DE240
+Porsche 911 II GT3 R 2019 de-DE400 de-DE
+GT4de-DE de-DEName de-DEAngle de-DEAlpine A110 GT4 2018
+de-DE360
+Aston Martin Vantage AMR GT4 2018
+320 de-DEAudi R8 LMS GT4 2016
+de-DE360 de-DEBMW M4 GT42 018
+de-DE246 de-DEChevrolet Camaro GT4 R 2017
+de-DE360 de-DEGinetta G55 GT4 2012
+de-DE360 de-DEKtm Xbow GT4 2016
+de-DE290 de-DEMaserati Gran Turismo MC GT4 2016 de-DE450 de-DEMcLaren 570s GT4 2016
+de-DE240 de-DEMercedes AMG GT4 2016
+de-DE246 de-DEPorsche 718 Cayman GT4 MR 2019
+de-DE400 de-DE
+GT3  2020de-DE de-DEName de-DEAngle
+Ferrari 488 GT3 Evo 2020de-DE de-DE240
+Mercedes AMG GT3 Evo 2020de-DE de-DE320 de-DE
+GT3  2021de-DE de-DEName de-DEAngle
+BMW M4 GT3 2021 de-DE270 de-DE
+Challengers Pack  2022de-DE de-DEName de-DEAngle
+Audi R8 LMS Evo II 2022 de-DE360
+BMW M2 Cup 2020 de-DE180
+Ferrari 488 Challenge Evo 2020 de-DE240
+Lamborghini Huracan ST Evo2 2021 de-DE310
+Porsche 992 GT3 Cup 2021 de-DE270 de-DE de-DE  de-DEAppendix 6  CarModelId de-DE de-DEGT3 - 2018 de-DEName de-DECarModelId
+Aston Martin Vantage V12 GT3 2013 de-DE12
+Audi R8 LMS 2015de-DE de-DE3
+Bentley Continental GT3 2015de-DE de-DE11
+Bentley Continental GT3 2018de-DE de-DE8
+BMW M6 GT3 2017de-DE de-DE7
+Emil Frey Jaguar G3 2012de-DE de-DE14
+Ferrari 488 GT3 2018de-DE de-DE2
+Honda NSX GT3 2017de-DE de-DE17
+Lamborghini Gallardo G3 Reiter 2017de-DE de-DE13
+Lamborghini Huracan GT3 2015de-DE de-DE4
+Lamborghini Huracan ST 2015de-DE de-DE18
+Lexus RCF GT3 2016de-DE de-DE15
+McLaren 650S GT3 2015de-DE de-DE5
+Mercedes AMG GT3 2015de-DE de-DE1
+Nissan GTR Nismo GT3 2015de-DE de-DE10
+Nissan GTR Nismo GT3 2018de-DE de-DE6
+Porsche 991 GT3 R 2018de-DE de-DE0
+Porsche9 91 II GT3 Cup 2017de-DE de-DE9 de-DE de-DEGT3 -
+2019de-DE de-DEName de-DECarModelId
+Aston Martin V8 Vantage GT3 2019 de-DE20
+Audi R8 LMS Evo 2019 de-DE19
+Honda NSX GT3 Evo 2019 de-DE21
+Lamborghini Huracan GT3 EVO 2019 de-DE16
+McLaren 720S GT3 2019 de-DE22
+Porsche 911 II GT3 R 2019 de-DE23 de-DE
+GT4de-DE de-DEName de-DECarModelId de-DEAlpine A110 GT4 2018
+de-DE50
+Aston Martin Vantage AMR GT4 2018
+51 de-DEAudi R8 LMS GT4 2016
+de-DE52 de-DEBMW M4 GT42 018
+de-DE53 de-DEChevrolet Camaro GT4 R 2017
+de-DE55 de-DEGinetta G55 GT4 2012
+de-DE56 de-DEKtm Xbow GT4 2016
+de-DE57 de-DEMaserati Gran Turismo MC GT4 2016 de-DE58 de-DEMcLaren 570s GT4 2016
+de-DE59 de-DEMercedes AMG GT4 2016
+de-DE60 de-DEPorsche 718 Cayman GT4 MR 2019
+de-DE61 de-DE
+GT3  2020de-DE de-DEName de-DECarModelId
+Ferrari 488 GT3 Evo 2020de-DE de-DE24
+Mercedes AMG GT3 Evo 2020de-DE de-DE25 de-DE
+GT3  2021de-DE de-DEName de-DECarModelId
+BMW M4 GT3 2021 de-DE30 de-DE
+Challengers Pack  2022de-DE de-DEName de-DECarModelId
+Audi R8 LMS Evo II 2022 de-DE31
+BMW M2 Cup 2020 de-DE27
+Ferrari 488 Challenge Evo 2020 de-DE26
+Lamborghini Huracan ST Evo2 2021 de-DE29
+Porsche 992 GT3 Cup 2021 de-DE28 de-DE
+de-DE de-DEAppendix 7  Max RPM de-DE de-DEGT3 - 2018 de-DEName de-DEMax RPM
+Aston Martin Vantage V12 GT3 2013 de-DE7750
+Audi R8 LMS 2015de-DE de-DE8650
+Bentley Continental GT3 2015de-DE de-DE7500
+Bentley Continental GT3 2018de-DE de-DE7400
+BMW M6 GT3 2017de-DE de-DE7100
+Emil Frey Jaguar G3 2012de-DE de-DE8750
+Ferrari 488 GT3 2018de-DE de-DE7300
+Honda NSX GT3 2017de-DE de-DE7500
+Lamborghini Gallardo G3 Reiter 2017de-DE de-DE8650
+Lamborghini Huracan GT3 2015de-DE de-DE8650
+Lamborghini Huracan ST 2015de-DE de-DE8650
+Lexus RCF GT3 2016de-DE de-DE7750
+McLaren 650S GT3 2015de-DE de-DE7500
+Mercedes AMG GT3 2015de-DE de-DE7900
+Nissan GTR Nismo GT3 2015de-DE de-DE7500
+Nissan GTR Nismo GT3 2018de-DE de-DE7500
+Porsche 991 GT3 R 2018de-DE de-DE9250
+Porsche9 91 II GT3 Cup 2017de-DE de-DE8500
+de-DEGT3 -
+2019de-DE de-DEName de-DEMax RPM
+Aston Martin V8 Vantage GT3 2019 de-DE7250
+Audi R8 LMS Evo 2019 de-DE8650
+Honda NSX GT3 Evo 2019 de-DE7650
+Lamborghini Huracan GT3 EVO 2019 de-DE8650
+McLaren 720S GT3 2019 de-DE7700
+Porsche 911 II GT3 R 2019 de-DE9250
+GT4de-DE de-DEName de-DEMax RPM de-DEAlpine A110 GT4 2018
+de-DE6450
+Aston Martin Vantage AMR GT4 2018
+7000 de-DEAudi R8 LMS GT4 2016
+de-DE8650 de-DEBMW M4 GT42 018
+de-DE7600 de-DEChevrolet Camaro GT4 R 2017
+de-DE7500 de-DEGinetta G55 GT4 2012
+de-DE7200 de-DEKtm Xbow GT4 2016
+de-DE6500 de-DEMaserati Gran Turismo MC GT4 2016 de-DE7000 de-DEMcLaren 570s GT4 2016
+de-DE7600 de-DEMercedes AMG GT4 2016
+de-DE7000 de-DEPorsche 718 Cayman GT4 MR 2019
+de-DE7800
+GT3  2020de-DE de-DEName de-DEMax RPM
+Ferrari 488 GT3 Evo 2020de-DE de-DE7600
+Mercedes AMG GT3 Evo 2020de-DE de-DE7600
+GT3  2021de-DE de-DEName de-DEMax RPM
+BMW M4 GT3 de-DE7000
+Challengers Pack  2022de-DE de-DEName de-DEMax RPM
+Audi R8 LMS Evo II 2022 de-DE8650
+BMW M2 Cup 2020 de-DE7520
+Ferrari 488 Challenge Evo 2020 de-DE8000
+Lamborghini Huracan ST Evo2 2021 de-DE8650
+Porsche 992 GT3 Cup 2021 de-DE8750
+AdobeUCS                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        ÿº                                                                                                                                                                        æÿº                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             ÿº ÿº ÿ»                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            Á f                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        þà              þÀ  þÐ          þØ  þØ                                                                                                                            £ \y ? HS > 1_ >        s S \o V ; < V 2 P        s S U£ PÓ YÙ 	* Ù  ;     ã T    p w     P ã     s b ;w 9 Ð      Ç \ñ    J \     ö { J QX¹@  c¸ TXº   C`BYYYYYYY-,°CTXKS#KQZX8!!Y!!!!Y-  A T¯¯¯5  ®­ < ­³A¬ ¯¬  ¬  ¬  ¬  @¬³2@¸¬³2@¸¬²+2¹ÿÀ¬²:3@¸¬³-2¼« _ 3ÿÀ«²U3@¸«³@D2@¸«³3;2@¸«³/12@¸«²3@¸«³2A« /«  « /« O« « « ¿«  « ß« ÿ« ¨¢²F@¸¥²3A¥  @¥ Ï¥ ÿ¥   ¥ ¯¥ ï¥ ÿ¥ ÿÀ£³	2@¸£²3A£  £ £ £ ¯£ Ï£  o£ £ ÿ£  ¢ ¯¢ ¢¡²A
+    ÿÀ³2@¸³2@A P  °M ÀM  o  ÿÀK²-12¹ÿÀK³
+2A          @ ÿÀ³2@¸²2¹ÿÀ{²042¹ÿÀ{³2PAx en # ~n  cn  bd  ÿÀ@³2A? ? 2¹²2» ÿÀ³	2@¸²2¹ÿÀ³2?½s Os  @t³2o»*  @,³2@¸p²	2½ 2 ÿÀ²2½  ²°A   ÊÐ  ÓÕ  ÏÐ  ËÐ  ÍÐ  ÎÐ  ÿÀÐ³	2@¸Ò³	2àAå  _Ý å »Ã 0 Ú¸ 2 Ù¹ ? Ø¸ d ¹¸ 3 º²!È¸¸³!È@¸²2¹ÿÀÃ²+/2¹ÿÀÃ²%2¹ÿÀÃ²2¹ÿÀÃ²2A%ÂÁ  ×Á $ ÁÀ " ¿À  Àt È µ5 ; ´5 ; Ä¼  ·¶ 8 ³²È¸°²È¸¯²È¸®² È¸¯²P/¼®«  ­²&¸¨³&$»5 ¥t²A
+¡Xô   Øô  ¢²7È¸²¼ ¹@7@%@-@¦0%0-0¦ % - 7 ¦ A    7   0 @ ²7°Aýt Àt  t  t  `t pt   t t  t ðt  ? O  ~     z { | }  t u w  p~ p p p  pz p{ p| p}  pt pu pw  `~ ` ` `  `z `{ `| `}  `t `u `w  P~ P P P  Pz P{ P| P}  Pt Pu Pw  @~ @ @ @  @z @{ @| @}  @t @u @w  0~ 0 0 0  0z 0{ 0| 0}  0t 0u 0w   ~         z  {  |  }   t  u  w  ~     z { | }  t u w  à~ à à à  àz à{ à| à}  àt àu àw±ÐAÅ~ Ð Ð Ð  Ðz Ð{ Ð| Ð}  Ðt Ðu Ðw  0t @t  À~ À À À  Àz À{ À| À}  Àt Àu Àw  °~ ° ° °  °z °{ °| °}  °t °u °w   ~         z  {  |  }   t  u  w  ~     z { | }  t u w   ~         z  {  |  }   t  u  w X ¸»²'0¸¸²'O¸·²'bA	¶ ' µ  « ¯²ä¸­²ä¸¬²»¸¨²4¸]²'.¸[²'ÍAU  T  S  R²V¸Q²þç     ¬  $@8 
+&    0  gv+Nô]Mý ?Mí103!þç   VÿçÀ    @Kx
+
+§ªª	§·	È	VYYVghhg996	6IIE	F§	ËÉÄ	ÄÙÛÔ	Ô ¸ÿÀ@%4¦/@4¦ ØO"Ø!ÓÂ+NôMíNöqMí ?í+q?í+q10] ]]2#" 76"32676&&2ÕxwÕÖþúwÕ3P4O33P4OÀ´þ_þ`¶I¦¶éATmþþþþÁ@ATlÁA  ¢  &À 	 V@	k{¸7HCCC$$$&Vªª  1vÖ¸ÿÀ@4     0 @  ¸ÿÀ³4 ¸¡³¸V@#/@4¦	ØO  ØwÓÂ+NôMôíNöq<<Mí ?ý+qä?<ý+]q<93+]C\X¹ ÿÀ²9¸ÿÀ²9¸ÿÀ@9999++++++Y±CTX@	  99]Y10]KQX½ ÿà ÿà ÿà888Yq]]]!6767654&#"%6$32ü' ì¾+:eYXhþèÆÙøGM3þöGþû	Û±?WU^ej{èÊê®c³bAôP&   MÿçÀ   ´¶   ¸X´
+
+¸@¿?ºLH +Näqö]Mô]<ý< ??ô<ý]<999 99.+}Ä±CTX@-=MÍÝ ]Y10]] ]+!!533#~ý¨|ì¶¶þðþ¯'ö£ü^÷þÙõþ  [ÿç5¦ @!'4g,w!#¸ÿà³4#¸ÿà@e4Q"Q#Á"Á#q"q#"#á"á#+
+*$"$#94#K
+KD"C#je#yz""¦
+§¨"	
+	"#
+""#
+V@ 4ooºe ÿÀ@9- H¸ÿÀ@I 40@P` °Àî@9-*	ïÿ@4K'&.' °Kï  0  -ÒS+Nô]KSX± @8YMíô]íNöMíô+rí ?ýq+ô]+ä?ýq+ô]r+ä9]]qr++C\X¹ "ÿà³>#¸ÿÐ³>#¸ÿã²9"¸ÿà²9#¸ÿÉ²9"¸ÿÐ@9 9
+ 9
+ 9"¸ÿè@9 9
+9
+9+++++++++++++Y±CTX@:
+:5"5#K
+IC"F#¦
+©"
+ ]Y10 ]q]%32654&'&'&'&54663 &&#"#  J =L4¹î`ï©þØ}}I/,8°Ïuÿ ¿þêþÖÝyQ4I.;Vy®pÃfòÊqc5"94%/fm½~Ük   ,  ¹º  r@#/	00P	p			% 	¸-@
+ 0   ¸-@Ppý¬+Nô]KQX±@8Y<Mô]<ý<ô]<EeDä ?<?<ý<<<10]!!5!!ßþMþNÂøøû> ÿÿ  Tº ³ ¸ÿ²9¸ÿ@T:4ÀÖÖÙÙvyx /gh`w &YV		4;
+ /
+DL
+[
+
+
+ ÔÞ
+78
+
+ÇÉ
+Ð
+	 	 	 		    		 ¸¼·@4K	¸¼³º¼ ÿÀµ4K¸¼@  0  ^c+Nô]Míô+íNöMíô+í /<<<?<<<.+}Ä.+}Ä±CTXµ
+ '4¸ÿà³'4¸ÿÊ·	4
+6	4 ++++Y10 ]q]qqq r1!!!õþ:Z& Wþ8õþþ»þºý½þ4$@4o$ü$$F¸ÿÀ@04= °ù,3 @4   U!@?!@?!@4!¸tµ
+,¸ÿÀ³?,¸ÿÀ³?,¸ÿÀ³4,¸t@@1&Yÿ@4O44`  03/_¸@&_  À¸ÿÀ¶	4x¹i +Nô+q<Mü<ý<ü]<ô]ä ?<?]q<ý]q<?ý]q9210q] ]3546632&#"3#!#9uxs&C>=5ÒÒþç&PS$Ä9QKÝü·I   TþQ`> # /N@bwp11 ##033@CC[YY%V*4 ¸ÿÀ³#%4 ¸ÿÀ³144 ¸ÿÀ@	4`  _¸t²'¸t²
+-¸t@*Vn7%~ÀÖ}b¿Å>p»þòâü`gheF'8!1#^¬µÕ­üG¼ºj<¹©¡¥     Yº  ²@+933BBÞù	$Xh¸t@	
+
+
+  
+&	@ $4¯	ÿ		¸ÿÀ@"$4 pðï &¸ÿÀ@ $4 ð?<+Nôqr+<Mý<N]qr+öqr+<Mý< ?<?<<<?í999<<10] ]632!4&&#"!«½aOþç Q=Fn3þçºýåHpý1§Z5Dýìº     ¬º   w¹ 	ÿÀ@?
+?@	P		°	À	Ð	ï		`		 	°	  @ Ð à  ] 
+&¸ÿÀ@	!$4?<+Nô+<Mý< ?<?<?<ý]q<<<<<10q]r+!!þç¶þüûJ&ûÚ    _º  ó¹ ÿÝ³?¸ÿÀ@}-4'	f¯
+¿
+È	Ë
+Ú
+
+S`	FWv¶	ßíüõNNf}
+++***/KK
+	
+	
+
+	  
+
+
+¸m@/9e&   ?{+Nô]q<Mý<öqíôí<< ?<<<?<?<9}Ä<±CTX¹ ÿÈ²	!4 +Y10]]]q r]++3!!!IZþþÑþõºüövþ|ý^Ýþ¬    ¬º  S¹ ÿÀ@þç'Q;h.þç?6Ah-þç&©TUUT_\DýY_.<HþFZ,Fýü    Y>  @Zh¸44DDé¸t@ 
+& @ $4¯ ÿ  ¸ÿÀ@"$4 pðï
+&¸	Sfu/Xhp
+	ÿ?O¸w@ 		0	p		_¯Ð &¸@43@-?@	
+>@574@+.4@%/ K>V¼1>B#fJKÒ°  ÿè  Í@&U?¯`Ðð  0x +Nô]qrK°7SK°;QZX¹ ÿÀ8Y<Mü<ý<ô]<ôä ?í?<ý<ô]qä9310]#327#"&&'&5#535%zÀ''Jb|Lz9	&àþT+Ú*3QE1ÏàÓ¤þ  ÿèS&  @Wg	<<KKç¸t@ 
+
+	& ¸7 8HY|u
+&+6:FJøø	%&*
+4:
+CN
+ÃL
+TY
+dm
+x}
+º
+ÕÜ
+ü
+	
+ *
+3?
+F	
+:
+N
+k
+§·É
+ö	¸ÿð³4¸ÿØ³4¸ÿà@4
+ 
+ 	¸ÿà¶#GWf## oä¸:/1<9.=4;*,`d$LHD@    $<,$$,<X40NJvrrbfFB~z62njRV:>V>V>"^ZZzjZZjzf"
+*..&"f /ÞÍ9/ÍÐÍ9///ÐÍÍ99//ÍÐÍÍÐÍÍÐÍÍÐÍÍ9/ÍÐÍ/Í9/ÍÐÍÎ9///Í99//ÍÐÍÍÐÍÐÍÍÐÍÍÐÍÍ9/ÍÐÍ10#"5432'#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432%#"5432#"5432'#"5432Ô04400440÷3131$0440þ72222­3113R3113ý222204400440ý®0422$0440È2222þ\2222÷311322222220113þ×331ß222331V113ý{113½2/5ýH113004 331ß222þ331è113þÙ404.113              1  þà j k   @Õ Õ
+ää /íÜí/íÞí10! ! 4#"32 þàþà  Ã]]]]ëþþñòñ þÀ vEk 
+  D@&d'7&6
+	Õi	ä /ÝÄý2ÄÍ9]/ÄýÄÍ9]Í9]]10##5!533!5Ek²þ~kþã·Öþ.áá þÐ j0^  \@4&6ÕÕ	 Õ			¿ä@P°ää /íÜí9/]3í]99//33/í2/Þí2/3í2910]#"'&'73254#"'!!6320]X}xOX¾douF6[ÌþÅ0.uNQy{LH5<qgx6WDH þØ j a@<È
+Ø
+¹
+V'7G
+ÕÕ$ Õ Õ 
+ä"°"À"Ð"""'ää /Üíí9/]qí99/í3/íÞí3/í99]]]]10#"'&547&547632'4#"324#"32'0 %"--	 ?í?í9/íÎ2/]]í29/]í3/í]10]]]# '&%632!327!&'&#"V1¦âþ¸·©9Îp¹kF#ü	3+`éLýe²\]GuZ=ÒoißÎQÎÄ\9h±ËmGW3ráÄ]],]     MÓ  5@&	   0- ?Ä??í3/]í2/9/í10 ]!!4.#"!!>32MþØ-Mi<\}M"þØRkR7tobK+~eN <kXü¼ºÒ6W=!1R{«p    Ó 4 C@$&	4 ' þîRkR7tobK+»üeN <kXDúEÓ6W=!1R{«p   ;  Ûº  %@
+ 
+
+%% ?ýÄ?ýÄ/ýÝÄÝÄ105!#3!53; ¼¼ý`¼Âøøü5÷÷Ë     º 
+ q@Al
+
+  	
+		
+i
+ 
+  
+ 
+  1				  0	  ?ÄÄ?ÄÄ99/]ýÄ3/]3/+ Á}Ä]+}Ä]]10!!!!!þýþÙ'R~ýtÍý3ºýgýL  Tÿèa>  ' J@E& 0@. .0. . .4$Ø 0FþÏÞKO··rþÎ+-5&Ñ×%5+*   \ÿî ! Z@,! !°!A!Q!!¡! !0!!!#! 0 !!!¼t ® t± ?í?í99//33/]í9/]]]í3/í10#".54>32&&#"32679þÿÄzÊQQÐ»1þÞoO8_E&&D]6Nu uÇÀQÖÞQ±·.\L#P`eS$dm     r  $ 7@	! 0@&& 0¸t²
+ºt  ­ ?í?í/]í9/]í10!2#!32>7654.'&&#ÄHt'RV-[LH_wJþ/ I]9 -A*[Er
+b¹mÜH*ý`#6$CXuJ&	    :r  N@
+ 
+
+ 
+
+
+ &    0  ¸t³ ¼t ­ 	t± 
+ ?í?í9/í/]ýÄ9/]3/3/103!!!!!ýAý¿réÀé÷é    är 	 H@!1  &1       ¸t´	
+ºt ­ ?í?9/í/]]ýÄ9/]]3/103!!!!LýÔßþ!réÐêþ1  \ÿîÆ  #t² ?3í2?í9/ýÎ2/]í9/]]]í9/3/í105!#".54>32&&#"32>75,SW]Y, g    zr  @@&		 
+&  0     ¸t·		
+¸­ ?Ä?Ä9/í/]]]ýÄ9/Äí103!!!!! ¢ þàþ^rþT¬ûÝþ#     ¸r  @	&  0  ¸­± 
+ ??/]í103! rû     ðr  @G	&				&		!1 	&1  	
+
+¸­ ?ÄÄ?ÄÄ99/]]í3/]]+Á}Ä3/9}ÄÄ+}Ä10!!!! Å[þ4äþ¦þ¸þàrþ5Ëþ6ýXëþ«    ùr  5@`AQ 0&  0  º­ t± 
+ ?í?/]í9/]]]103!! Arüwé     r  @O69 &yj<L-
+
+ve3C"& 0¸­´	
+ ?ÄÄÄ?Ä9/]í22]]]]]9/3]]]]]í39]]]10>7!!###!!
+¸þúÿ ãþÿþúº
+
+_-07%?û5üË5üËrý½$7/-     tr  V@5zK& @	vD
+&1       	
+¸­ ?Ä?Ä99/]]í2]]2/]]3í3]]]103!3!!#¹þêþMrýI·û¬ýT   \ÿîî  ' S@-8%H%7!G!8HI:
+!Q 0@V     @r  " C@
+!  $&1       ¸t´
+ºt ­ ?í?9/í/]]ýÄ9/]í103!2##3276654&'&&#i91R: 3Pc0,{O|cH6 *0ZH[&t:r§lÔîþßTOPW4WBV*Vg:U6ißõ!^_1"!0; bDxY3¦¯A@0*&&&0 ¸­± 
+ ??ÄÄÄ99/]Ý+ Á}ÄýÝ+}Ä10!!!ÀþHFCþFÞþY§ýjþ$ ÿÿ   ¸&   ÚÒ1 @
+ @¹¯ ÿðñ ñ  ý% ² ³ M i c r o s o f t  i  i i  h t t p : / / e n . w i k i p e d i a . o r g / w i k i / M I T _ L i c e n s e  t h e    L a y o u t   L o g i c   S o f t w a r e  Microsoftiiihttp://en.wikipedia.org/wiki/MIT_Licensethe ÒLayout Logic SoftwareÓ i  i i  h t t p : / / e n . w i k i p e d i a . o r g / w i k i / M I T _ L i c e n s e  t h e    L a y o u t   L o g i c   S o f t w a r e  ñÞÙjs,æé¢sÈD®ÄmÂø®®¯@vQ1ú½ES;úÅñÌÈØºÀñjj.hqÌæ5BÍÕ²åµcÓ²ÈÁÈ&
+Yìÿí5L¦¾R[õ¦ÚàHwÖGÕ¹Æèªîj-\`Æ´*[#_Eão7Ë3jM£jfcxÕ0Ï £ã0ß0	+7 0Uæü_{»" XärNµô!t#2æï¬0	+7
+ S u b C A0U0Uÿ0ÿ0U#0ÕöVËè¢\bhÑ=[×ÎÄ0VUO0M0K I GEhttp://crl.microsoft.com/pki/crl/products/MicRooCerAut_2010-06-23.crl0Z+N0L0J+0>http://www.microsoft.com/pki/certs/MicRooCerAut_2010-06-23.crt0U 00	+7.00=+1http://www.microsoft.com/PKI/docs/CPS/default.htm0@+042  L e g a l _ P o l i c y _ S t a t e m e n t . 0	*H÷  tïWO0&UMicrosoft Code Signing PCA 20103  Q÷»r£üª    Q0	`He  °0	*H÷	1
++70
++710
++70/	*H÷	1" BÉQuÛBLV×ñJ¨E^g¹÷þsò.¸¢0D
++71604  M i c r o s o f t¡https://wwww.microsoft.com0	*H÷  îîÜ}Î"ÅÇDèÂ×%2,Ù±­Ñ¦ÒDq÷ ,µåbæt6¿W{7äßvýýVÉßÁ/OFFsÍUbw¥©Z®NtÂFtQ=Hÿ¹²ÕÎçÑ¨J[óÐ®ÜbÃÚð2VÆ6 VåAk2Tð|ûMÙå]<µ.ã_\àë»F¬Ê}:°d$K},Qæ®¤áQ.Ñ%öY{Ò[+¶ÂLO4Sj5æôô&ï`iûíVj5ÌôÓ±§yCqièQa­ç6^É'¡â0Þ
++71Î0Ê	*H÷ »0·10	`He 0Q*H÷	 @<08
++Y
+010	`He  òä·ûßd#Àl"{ÊïPÅÂ\ÿ;ÊO¨LaÖÊ20211117205509.137Z0ô Ð¤Í0Ê10	UUS10U
+Washington10URedmond10U
+Microsoft Corporation1%0#UMicrosoft America Operations1&0$UThales TSS ESN:EACE-E316-C91D1%0#UMicrosoft Time-Stamp Service 90ñ0Ù 3  LÅLÁÐÛo?²    L0	*H÷ 0|10	UUS10U
+Washington10URedmond10U
+Microsoft Corporation1&0$UMicrosoft Time-Stamp PCA 20100201112182600Z220211182600Z0Ê10	UUS10U
+Washington10URedmond10U
+Microsoft Corporation1%0#UMicrosoft America Operations1&0$UThales TSS ESN:EACE-E316-C91D1%0#UMicrosoft Time-Stamp Service0"0	*H÷  0
+ Êa`QÃ¬Ç¹ï£Uì
+øäß¼O¤ãyí³+uÏú¥	¤LcbÅ¤Q-B'ÿæõ¦}÷Oqlg ä ¿<Ñ³iI®YÊsJA9ÙR´Á·ÞYvc¹-PÀYkâIýò	]^ngÛ,CÖ 5¦õ+µªÀâhÎ7é@õõµé}9nqfÄð¾;Ö÷nW­þüçÂê¤é¤EKàâb¢ô¾½{än©Iÿp=_yë­N´'+ÁípÏáæ_,ò/¾²Å5Æ£#²-é<~¢pòG F/¤F-T20Ó­» £00U§
+^ç'BôGÞfú|0U#0Õc:\1óC{|FÅ3hZmU0VUO0M0K I GEhttp://crl.microsoft.com/pki/crl/products/MicTimStaPCA_2010-07-01.crl0Z+N0L0J+0>http://www.microsoft.com/pki/certs/MicTimStaPCA_2010-07-01.crt0Uÿ0 0U%0
++0	*H÷  Oä°÷ÖC®¨b¯wëfwA¼ÇoqÃºå§È@¶hò pÎøÆGØfwAVPæéÔåûóÆý»5*	°Õ¼Pð'U´éGëÍÿÿwb÷oÅ;ÌÙÓ^D£âõúû<ÔHÑUöHÙÞc>sk&¨§åSV¶Z&z®{¦ÖÈMZ°ßIÚ6?ÀGý²¸m4sÎþíî}|þ\/ØGøöúÒ.ØôÄ½PQ´^à@/î³- ­%ú«HOÿ¾Ù²M-Ä¿y×+EôP'.1OdWlBunZ¢eNÿ_´æúíÏÊk0q0Y 
+a	*     0	*H÷ 010	UUS10U
+Washington10URedmond10U
+Microsoft Corporation1200UÆù»ßaüFÁ'$gr!¯KdPb±]ýw=ðWu¬½BM@QÑ>gõfÀD~ïÐKýnåÊ±¨òz*
+1ðÚN¶5èx°éÍ<ç/Dº§ôÜd½¤Á 	xÍü¼ÀÉD]^O"M £æ0â0	+7 0UÕc:\1óC{|FÅ3hZmU0	+7
+ S u b C A0U0Uÿ0ÿ0U#0ÕöVËè¢\bhÑ=[×ÎÄ0VUO0M0K I GEhttp://crl.microsoft.com/pki/crl/products/MicRooCerAut_2010-06-23.crl0Z+N0L0J+0>http://www.microsoft.com/pki/certs/MicRooCerAut_2010-06-23.crt0 U ÿ00	+7.00=+1http://www.microsoft.com/PKI/docs/CPS/default.htm0@+042  L e g a l _ P o l i c y _ S t a t e m e n t . 0	*H÷  æQâÆà?q=£¡!o³ë¦Ìõ1¾Ïâ©þúWm0³ÂÅfÉjßõçðx½Ç¨%ãù¼íkTW+QDû¹SÌô`vÌ@@AÜ\ÿ\ù^5$VKtïBÈ¯¿Æò7}Z?òyJR ¯8õ/yeÙ©µkäÇÎöÊz oK0D$"<Ïí¥YAdobeUCS                                                                                                                                                                                                                                                                                                                                            sÿü                Ç l                Vþ9                                                                                                    9 Æ                ª å                                                                                ª kª ª !                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        ¨ÿº                                                                                                                                                                        ÿº                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             ÿº ÿº ÿº                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            Á f                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        þÍ              þÅ  þÐ  þÑ  þî  þÖ  þÜ                                                                                                                            s \ ?P HF =s 1P =} b' ?s Vy Ts U ;s <s Vs 2s U~ b/ Ks S{ UÅ jÓ cø ¦	J ¦ø  ;A ¤9 `r F    ø 
+ s NP x s \s \ ;
+ Ç q   Ã \ç o  / \ð ê s  , ? A ] _ a k   ­ ² ¹1Ù@ 	   / D p t"%Ìÿÿÿãÿãÿãÿãÿãÿãÿãÿãÿãÿcÿc > 6ÿ¤þü°ëÎààë¨àwíö  Þ¦å=                                                    ¾¿dÀÁe  @[tsrqponmlkjihgfeb]XWVUTONA@?>=<;:987543210/.-,+*³&Ð¼YY v??>9FD>9FD>9FD>9FD>9F`D>9F`D+++++++++++++++++++++++B°KSX²5ªªBY°2KSX²5ÿÿBYK°S \X¹òðED¹ñðEDYX¹>òERX¹ò>DYYK¸VS \X¹  ñED¹ &ñEDYX¹  ERX¹  DYYK¸S \X¹ %òED¹ $òEDYX¹		 %ERX¹ %		DYYK¸S \X±s$ED±$$EDYX¹  sERX¹ s DYYK¸S \X±Ê%ED±%%EDYX¹ ÊERX¹ ÊDYYK°>S \X±ED±EDYX¹ ERX¹ DYYK°VS \X±ED±/EDYX¹ ERX¹ DYYK¸S \X±ED±EDYX¹à ERX¹ àDYY+++++++++++++++++++++++++++++++++++++++++eB++³;Yc\Ee#E`#Ee`#E`°vh°b  ±cYEe#E °&`bch °&ae°Y#eD°c#D ±;\Ee#E °&`bch °&ae°\#eD°;#D± \ETX±\@eD²;@;E#aDY³GP47Ee#E`#Ee`#E`°vh°b  ±4PEe#E °&`bch °&ae°P#eD°4#D ±G7Ee#E °&`bch °&ae°7#eD°G#D± 7ETX±7@eD²G@GE#aDY KSBKPX± BYC\X± BY³
+CX`!YBp>°CX¹;!~º ¨ +Y°#B°#B°CX¹-A-Aº   +Y°#B°#B°CX¹~;!º¨  +Y°#B°#B +tusu EiDEiDEiDsssstustu++++tu+++++sssssssssssssssssssssssss+++E°@aDst  K°*SK°?QZX±E°@`DY K°:SK°?QZX±E¸ÿÀ`DY K°.SK°:QZX±E°@`DY K°.SK°<QZX±		E¸ÿÀ`DY++++++++++++++++++u+++++++C\X¹ »³@t sY°KT°KTZ°C\ZXº "  sY +ts+s++++++++ssss+++++ ++++++ EiDsEiDsEiDstuEiDsEiDEiDEiDstEiDEiDs+++++s+ +s+tu++++++++++++++stus+stustu+++t+ +++ EiD+\XA6/ A 0/ - -/ 2 2/@&7	7
+DD++++++++Y+ º º § &   ÿç  ÿè  ÿçþiÿèº þiÿèê   ¸   ¸     ¨ ­i ­ ¿ Âð  ¯ ¹ ´ È  D  |    Z È  R R  D ÿ´ / ¡  ¡ Í  W ~ º ÿé  Ó    " A P o Lÿu \ ß 7 L n pÿXÿÿÿ¤ ¥ ¹Èÿý   c c ÍÿîØÿÜ - \   ß	µ @ W  ¹ r ]ÿgÿú  ! w Í  M ÍÀ+ L e ç|CØÿ£ÿ°ÿÄ   ] h  º5G!\ÿMÿÍ  - x   ² ¶ ¶ ¸ ½ Úðÿ¤ÿð  , I  ´ ÎÀþýþ?      "  b J ä m î å HÀ 3þN±ÿFp yß Qÿ§ÿ
+ hÿl O ¼ ¥ a+ í°Ò ¶ { eRÿteþi   \ @  u  qù       ¥ ª ¯ ´ ¹           B´ä¸@ ä 
+ä ä¼1 	. +ö<ý<Nô<Mý< ?<ý<ü<ý<10!!%!!  ü Àü@ û  À   °  º  	 °+X±CTX² ¸¯@<
+	:<:/äýä ?ýæ?±¸¯@&< 
+Ë	:8< 8:< Ë
+
+!¡++Nô]<Míääýääî ??MýæKSX³ <<YY10·  @  ??Í2/01Y353ç7ß4£Ïl	Eþ»ü÷þÍÍ  ^³wº   °+X¹  ÿø³"%4¸ÿø@"&	
+ 	¸3³
+¸3´ ^¸ÿð´U¸ÿø´U¸ÿä´U¸ÿì@
+
+U¬+ö]++++ýöíöí ?<?<10]³	 ??01Y# 4'&'&'3ý++"='z¼ZMÏþQàá¼¹ZÒûýÚîþòþ   @cÕÓ  É°+X@J
+
+
+	 
+   ¿ ¥¸@¥ @4 p+Nô+Môýä ?<ý]<9/<9999910 ]@ 
+@
+ ?/Í2Í23/Í3/39393301Y7&'367&''67&@.Hg.z=ox:OJ8vt2­8 ?í?í9/í99/++Í/++Í/++Í/++Í10@M5Aÿô  @ V ÿò  @ V ÿø  @¶Vs¿		Ag +ÿô  @ V +ÿò  @ V +ÿø  @@V+s@ #40 ¸´2¸@´V¸@´V¸@¶Vs°¸g³$¸@´V$¸@´V$¸@³V$s¸ÿÀ@!#4 @1Ç+ö]+í+++ô]í+++ô]q+í+++ô]í+++ ?í?í9]/í999910°C°@PX¹ "ÿà² ¸ÿà²  /¸ÿà²- &¸ÿà±¸/´l!¸/²l ?+?+9/+9901Y&&54632 #" 54632654&#"32654&#"jplæ¿ÀêkmþöÙÙþöbkhfg:IS¨­§O P" ?í?íÄ]29/]í299/+/++ÍÔÍÝÅ10@G:L@#[W#flmg#z}©¼êæ ö =­:¸/µl¸/´l"¸/²l ?+?+9/+29/01Y732>54'#"54 32#"&4&#"326p­|aS}P66»m¶üÆí{zñ¢¬ÚË¥tx²©|}¡SznLØpVkØßþãþòþçþ³®¿4¶Ä¯¯   ¹  &   N°+X@  	<<
+</ ?    ¡¡+ô]qí ??íí999910µ @ /Í?Í01Y5353¹ÍÍÍYÍÍü§ÍÍ  Z  Ó  " ®°+X@/||bekaZT6D ' ªê
+5Ö	¸ÿà@	!4 !4¸ÿÞ³9	¸ÿà³!4¸ÿà³!4¸ÿà³!4¸ÿÀ³4¸ÿÞ@C9	%%=	=*BU	
+	
+ 
+
+	 
+
+  
+ ¸:@0 °ÀàJ¸:@0 °¸³¸@´V¸@´V
+¸@@V     U ¸ÿö´U ¸ÿö´U ¸ÿú´U ¸ÿú´U ¸ÿò@
+U ];¨+ô++++++]í+++ý]qíô]qí<<<< ?<<<?<<<9/.+}Ä.+}Ä<<K°SK°QZ°C°@PZX¹ ÿØ8Y±CTX¹ ÿð³4¸ÿð@444	4
+4 ++++++Y+10+++++++C\X@	"9,9,9"9¸ÿÞ¶9"9¸ÿÞ@9"9@9¸ÿÞµ%9@9+++++++++++Y +++qr]+ q]++@	
+
+   ????9/39301Y33!!ÂØýÿ ýöðºýUU	 	 	
+UU¸ÿú¶U ¸ÿæ´U ¸ÿø´U ¸ÿü´U /+++Í/+++Í ??ÀÀÐÐÀ9++10+++ ±CTX@ U U U U U¸ÿò@#UUUU	U
+U¸ÿø´U¸ÿø@U& 
+4 
+4  
+¸ÿî´U
+¸ÿî´U
+»V  V@ U U ¸ÿø´U /+++ô/ô++ ?<?<<9++]10++++++++ +++++@ vÈ	IIQZ°C°@PZX¹ ÿø±
+88YC\X¹ ÿÔ¶!9,!9¸ÿÔ¶79279¸ÿÔµ-9,-9++++++Yrq] q]]YY ++@  ?3?3?3??01Y3!67!##$[05_»þV¯þXºûòHPüúFËû5àû     º 	°+X³¾@ V ÿè  @²V¸ÿÀ@
+4U¸ÿè´U¸ÿô@#BUBU 		Aÿû  @ V ÿò  @ V ÿû  @µV ¸ÿì´U¸ÿò@UU¸ÿ÷@U]  P`p	¸@´V	
+¸@´V	  ¸ÿÀ@4    U ¸ÿö´U ¸ÿö´U ¸ÿú@U U ¸ÿ÷´U ¸ÿø@
+U ]
+;Y+ö+++++++]+<ý++<]qô++++<ý+++< ?<?<9999.+}Ä±CTX¹ ÿà·4 4 ++Y++10+++C\X´@F9¸ÿÀ¶F9@29¸ÿÀ¶29"9¸ÿÞ¶9"29¸ÿÞ¶29"#9¸ÿÞ@#999¸ÿô¶99¸ÿô¶99¸ÿø±9+++++++++++++ ++++Y ++@   ????9901Y333#ÇºÇüþºûúFû  cÿçÝÔ  T°+X@K©¶Æ @OO@XX	WU_Z_VW	Aÿþ  @ V ÿò  @ V ÿö  @¶V& ¾ÿô  @ V ÿè´U¸ÿî´U¸ÿð´U¸ÿê´U¸ÿô´U¸ÿú@U¸@´V¸@´V
+¸@@
+V&   ¸@´V ¸@@V U U c\+Nô++++]Mí+++N]ö+++++++]Mí+++ ?í?í10]q ]]]q±¸2´l	¸2²l ?+?+01Y !2#"$7 32 4&#" c6ËF«´þ¶¿Ïþº¨È×ÛyéÎþ×ÊmÂþ¥Üßþ µÈZ¾þ÷þÏ4³þå    ýº  .°+X@ekKK[[  Aÿþ  @ V ÿò  @ V ÿø  @³V&»ÿö  @@V
+UU¸ÿô@U  ¸@´V¸@´V
+¸@@V     U ¸ÿö´U ¸ÿö´U ¸ÿú@U U ¸ÿú´U ¸ÿð@
+U ];\+ö+++++++]<ý+++<Nq]ö++++Mí+++ ??<ý<9/<ý<10] ]±¸3·l ¸3²l ?+?9/+01Y3!2!!!2654&'&#!& $$	Aÿþ  @ V ÿò  @ V ÿö  @@
+V&U¸ÿî´U¸ÿè´U¸ÿð´U¸ÿô´U¸ÿô@UJ ***!¸@´V!¸@´V!
+¸@@
+V!& ¸@@VUU&$$'%64#D%E/Z V#U%ljkfeyzz}u$s%$%±CTX@-!&&	&SK°6QZX¹  ÿÀ8YY10]q] ]Y+++++++++++++++++ +++¶  ???301Y!3673AýÈÒ}."-ÆýÂºû×pxx!4&4¸ÿØ³4¸ÿØ@4
+
+ 
+»µ  µ@ 0@J? Q ¶+NôMô<<Nö]<Môq<äü ?<ý<?<ý<<9++++.+]q+}ÄÄÄÄrY10q]+C\X@	"!9!9	¸ÿÞµ9"9++++Y++ +² 
+¸3µl ¸3²l ?+2?+201Y3567!5!! 7"°+X@,		**D¸ÿô@UUU5¸ÿà@OU+,*499,IH,VY+fi+vÉùù+74/$42!_U "U ,U ¸ÿò@U U ¸ÿê´U ¸ÿæ´U ¸ÿú·U £¼º ! ö
+ ++ö+++++++++++]++<ô<<í+++í+í] ??<<<ý<?í9910Cy@		 ++*+q] rµ 
+¸-´l
+¸2²l
+ ?+?+32?01Y3#535476632&#"3#²vL\82RDÏÏqk4FW
+F`büf   BþQê>  *UU¸ÿì@UU"U¸ÿô@UU¸ÿù@U
+U¸ÿö@U@364ÿÿN¸ÿÀ@464°ðp °À3¸@´V¸@´V¸@´V% ¸ÿö´U ¸ÿú´U ¸ÿú@U U 
+U U ¸ÿú@U U U ¸ÿÀ@364ð     Ð à  Nö]q++++++++++<ý+++<ô<]q+ö]q+++++++++++++í+++<< ?<??í9910Cy@	
+
+
+&
+ +++*]q +]q@	
+
+¸0²l ?+2???01Y33632#4&&#"¢uÝ`¡P
+´*kHs§&¯EpM2}ýsnmAÌý¼  Dÿè'>  ÿ°+X¶U¸ÿè´U¸ÿè@eUU
+GHVYgi4::5EKKE\\	R]]Rmm	dmmdw	[TT
+[lee
+l
+Aÿò  @ V ÿô  @ V ÿø  @@V$@U@U¸ÿê@UUU¸ÿð´U¸ÿð´U¸ÿð´U¸ÿð´U¸ÿÀ@$%40  »ÿô  @¶V1ß¸ÿÀ@#40¸@´V¸@´V¸@@AV$ U U U U U U U U @$%4 ?  ¸@´V ¸@´V ¸@¶V 147+ö+++]+++++++++í+++q+]ö+]]++++++++++í+++ ?í?í10q] qC\X@	SS	bb	]Y ++++±¸/´l¸/²l ?+?+01Y7632 #" 32654&#"D¤ÅÛ{ëßþí¹²²³²'vþáýÍëÌËÌÑÅËÊ  þi!>  Õ°+X@t-=K? °  -  !# "#.4 &
+7
+O @
+	@4@4±CTX@	  
+¸ÿô@U
+ U 	¸ÿô@UU9/Ý+ÍÝ+ÍÍ+Í+ /??910@7
+%	
+		
+ %  
+
+ 
+	
+	 /"@@@			¸µ@¸@	 @"êÒ+öíý]ý]íä]9999 ?<<<?<9.+}Ä.+}ÄY10 ++q]++++++++++++ ]Y++++++++¶ 
+ ???301Y!3673®þl¾ä%+ì¹þn&ýgoTvûÚ    ·& ì¼  ÿò  @´V¾@ V ÿô  @´V¸@´V¸@´V¸@´VA@ V ÿü  @ V  ÿê  @´V¸@´VA@ V 	ÿú  @ V ÿú  @´VA@ V ÿú  @ V ÿú  @´V¾@ V ÿò  @´V¸@´V¸@´VA@ V 	ÿü  @ V ÿô  @´VA@ V ÿô  @ V ÿô  @´VA@ V 
+ÿô  @ V ÿô  @´V"A@ V 
+ÿè  @ V ÿè  @´V ¸@´V"A@ V 
+ÿÞ  @ V ÿÞ  @ V±CTX¹ ÿô@UU U
+¸ÿÔ´U¸ÿè@U U
+¸ÿÀ´U¸ÿÀ@/U@U
+ 
+ 
+U
+
+U¸ÿø´U/++ÍÍÖÍÔ+Í ?????910 +++++++++@*'/8 7w§¨¨¦µ ¶ºÈÖÙ	èèçôú	UUUUU±CTX@
+ %%%  %¸ÿÖ@7U%*U
+&
++TR
+\l|
+
+ 
+ 
+ ?????9]99/+ô/+ô9äää999@	
+
+
+¸ÿK³  ¸ÿI@f
+ Ã +
+%+
+
+
+ %   
+
+ 
+ö`p¸§@
+ O
+o
+
+
+¸U@	Oo¸U@`p¸§µööf+NôMô]]ý]qý]qý]]æ ?<<<?<<<<<999999999M.+}Ä.+}Ä.+}Ä.+}Ä+++Ä<<ÄÄK°S°C°@PZX´  ¼ÿà ÿà ÿÐ´ 0 ¸ÿà88888888YK°4S°C°@PZX¹ ÿÐ±088YK°!SK°3QZ°C°@PZX¹ ÿà± 88YK°SK°QZ°C°@PZX¹ ÿÐ¶   ¸ÿÐ²0¸ÿà² 8ºÿà ÿà8888888888YK°SK°QZ°C°@PZX¹ ÿà³
+   888YY10C\X¹ ÿÔ¶9 ,9 ¸ÿÔ±9+++Y+++++]qr+++ +++q]]Y ++++++++++++++++++++++++++++++++++++!367373#'Kþ»º©?3©¹5=¶¯þ´»©  Ô& î°+X³¾@ V ÿè  @@V¸É24¸ÿÎ@	4>!4¸ÿÂ@J!4	/99
+IFFI	O\TTZ	Plccj	{t{		ùô&¤sXþOdýÁoyjëwý^{	 ÿüÊo[  -°+X@5    ³z+Nä]æ /Mí10±  /301Y5!sÊ  lé=É  °+X@&Óã±Ãò¡sUe «¸P@ù < < 8'   y+Nô]<Môäý< ?ý<<íýí9 É10 rqqqqqq´  /Ì9901Y53'667|Á+[,65øÑ¥;Q,`d$LHD@    $<,$$,<X40NJvrrbfFB~z62njRV:>V>V>"^ZZzjZZjzf"
+*..&"f /ÞÍ9/ÍÐÍ9///ÐÍÍ99//ÍÐÍÍÐÍÍÐÍÍÐÍÍ9/ÍÐÍ/Í9/ÍÐÍÎ9///Í99//ÍÐÍÍÐÍÐÍÍÐÍÍÐÍÍ9/ÍÐÍ10#"5432'#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432%#"5432#"5432'#"5432Ô04400440÷3131$0440þ72222­3113R3113ý222204400440ý®0422$0440È2222þ\2222÷311322222220113þ×331ß222331V113ý{113½2/5ýH113004 331ß222þ331è113þÙ404.113              1  þÍ j3k   ¶ #3/"&?k    J@ s;{UZVuJ&²6y{z72H>>'$A0ôZ_0.TxIHjVJ87
+h
+x
+I
+J	Z	j	FEZs s º» *³ ?í?í9///33í2/í2/333/39/í2/10]]]]]]]]]]632  #"$'732654&#"'!!+¶þìà¶þô½nª®¬^ª×ý¸ð\þþÙÙþÎÏËÏ²ò®  bÿçk$Z$c"ekjtw{zy
+
+v ss&&&&0 s,s º  ÿÿ Uÿç!¦   ÿÿ bÿç*À   ÿÿ K   §  ê ÿÿ SÿçÀ   ÿÿ UÿçÀ      jÿÝmÓ 2 G {@MEzEiDe@V@f:WGDJ\xey½D9Ø¹×*Qo_b;ÀYÑÕ6	ÿ $iIc~H&Q~X[«Q"]8&N?';maZoO/]h7#KuRoªr:F×þÊhoOB=Ü9LZ09^D%4e^  cÿçoÓ  ' @m&d%%%j"VVG&v{ij5'6~k\I  &     Á¶	 `zNxÈPºü·ºr2W¿h úFÕ2W@%@ó´X   ;  Çº  +@	  				
+ ?ýÄ?ýÄ/]ýÝÄÝÄ10!#3!53#;ääýtææº®û¢®®^   ¤  `º 
+ @Pûæ
+·
+×
+
+
+  	
+	
+ö		'	w		·			"2
+ 
+  
+ 
+   	  ?ÄÄ?9/9Ä/ýÄ3/+ Á}Äq3/]]3 Á+}Ä]]10]!!#3!`þôýÂÂß ýôýºýL´ýL  `ÿ`Ó  / ×@/V..-G-W-GY$$	$H#yj9jhXEGfi
+j & +!&& !! !!!1+& & 	 ?33ÞÄý22ÞÄ?í/]]í9/]í2/í9/}ÄÄí}ÄÄ10]]]]]]]]]]]]]]]]]]]]]]]]]]%#"$&546$32#2736674.#"q½¡þý¸chºf·}X/tgêýðzeøêAHLµjl¹LI¸7PrÈµ Èk1]©Ér´þÝdþÀ-1°KÚÝNJçÒS  Fÿçß=  7"G"8H8HVXhXh% +%$?O_  
+ ??3í?3í?/]í9/]3/í3/10]]]]]]]!#5##".54>323532>54.#"ß¨1he¥wAAu¥e½d´þB:gM,&ImFGjG#/PiPPQÌ{ÎNyüV0ac_o=<lZfe3     øº 
+ X@1
+
+ %	
+	
+	 
+
+%
+%   	  
+ ?ÄÄ??Á99/]/]ý Á+}ÄÄ/+}Ä10!##33øÝþ ´´½×þ9ýåºüuöþ   ÿò
+º  *@	%@  àð 	 ?3í2?/]qýÎ2103267#".53=C_e/´-'8# 1VwG   NþT´= $ 8 c@?77G771G18-H-YifU%$**$$:4$?/% ?3í?3í??3í2/]í9/Ä3/ýÌ210]]]]]]%##".54>32353327#".5%2>54.#"3i©b©|H>u§hg3£.OjoOÑxÈQQPûh&7# 0VwGã3ec[o?7kfde2     ?-  "@
+%+ 
+ ??ÄÍýÄ/ÍÄýÍÄ10!##5333#²ÁÁ²¾¾þø  þRå% + L@-"jzY %>jiT"´-WKLkD´b§yE%R]¨!K{Y[[CsZuýÓXTLoHH|[4  ;  Çº  +@	  				
+ ?ýÄ?ýÄ/]ýÝÄÝÄ10!#3!53#;ääýtææº®û¢®®^   ÿò
+º  *@	%@  àð 	 ?3í2?/]qýÎ2103267#".53=0.%   +p-- ---"!+¸*³"+
+ ?í?í9/]qí9/]ýÄ99//]]íí910#!!2%32>54.##!2>54.#!7=\=@v§hþ2ÈÉÉ/Fýìí4\E''BY3ôMf=BmQÿ `8JV.W}P&q#HB9.$>009üÏ/@&'A.   \ÿî} $ x@GK"77JHYJUW$ $$ $°$1$ $$ $$$&$
+
+ $$$!¸+³! ?í?í99//33/]í9/]]]í3/í10]]]]]]]]]#".54>32&#"3267}X~¥eÎGUÏ{drN¶GàZ\/3]O£ oXe6UÜ×M0X{K!Õ:mct§l4    q   :@"8DC$ %  
++
++ ¸* ?í?í/]í9/]í10]]]!   !!732>54.##®"!þçþèþ@ºôj^+2dcíqþêþäþãþÞ3hln^@8%	$¸*µ	 ?ýÎ2?/í9/í10]#"&5732>53ã0\S©¯ª©:D#	ºjhZ5E7G;KK9D7F5!      &0eW$g$$X && &&&60$$w$$!+HX +iy]K:Osf\+<pcd§xFcl$0NuXJ|Y28eV?]>0C%ñ¦¤ÿÿ   fÙ&   Ú¢O @
+ A¹,  M i c r o s o f t  i  i i  h t t p : / / e n . w i k i p e d i a . o r g / w i k i / M I T _ L i c e n s e  t h e    L a y o u t   L o g i c   S o f t w a r e  Microsoftiiihttp://en.wikipedia.org/wiki/MIT_Licensethe ÒLayout Logic SoftwareÓ i  i i  h t t p : / / e n . w i k i p e d i a . o r g / w i k i / M I T _ L i c e n s e  t h e    L a y o u t   L o g i c   S o f t w a r e  ñÞÙjs,æé¢sÈD®ÄmÂø®®¯@vQ1ú½ES;úÅñÌÈØºÀñjj.hqÌæ5BÍÕ²åµcÓ²ÈÁÈ&
+Yìÿí5L¦¾R[õ¦ÚàHwÖGÕ¹Æèªîj-\`Æ´*[#_Eão7Ë3jM£jfcxÕ0Ï £ã0ß0	+7 0Uæü_{»" XärNµô!t#2æï¬0	+7
+ S u b C A0U0Uÿ0ÿ0U#0ÕöVËè¢\bhÑ=[×ÎÄ0VUO0M0K I GEhttp://crl.microsoft.com/pki/crl/products/MicRooCerAut_2010-06-23.crl0Z+N0L0J+0>http://www.microsoft.com/pki/certs/MicRooCerAut_2010-06-23.crt0U 00	+7.00=+1http://www.microsoft.com/PKI/docs/CPS/default.htm0@+042  L e g a l _ P o l i c y _ S t a t e m e n t . 0	*H÷  tïWO0&UMicrosoft Code Signing PCA 20103  Q÷»r£üª    Q0	`He  °0	*H÷	1
++70
++710
++70/	*H÷	1" Jw,Z¸+,®Å=Z/¹ÈÔú\>$ 0D
++71604  M i c r o s o f t¡https://wwww.microsoft.com0	*H÷  0ê=CVì_Go1^N7h³ÆÒj¢ø}ýAü¨Ô¬rQº6<¿ï£ßñ©Û9z:-ÄIclî¢æÝÛc¶Ïîú¾ãd öñ£l¦%
+nÃ"ÂF¿è,a¡þ0åRzvx¸.û©DñðÅNWËV'íÈMçB'Õ#Ë?c;ÔÍéøçÂà PUfõ³-· H¶Åwïfim¡<Y`Oì/î\_èàxVwÈ¥ÆaN¿y»2v ³*{ÖISvÛÆI2Ü¡ PÐYUÔÄ!ôùûbË»`£.}÷'ÀÐT3ÛôóIÜn öû°.ïiõ¶a%é?ï·.±äw'÷þÐ üoi«Z&ÈµpêÁ²Ô-äò¼Ì¬Wÿ&eÊ$[¯Ç4<µW{*+^·Û ëw÷ÍZ [°ìI40q0Y 
+a	*     0	*H÷ 010	UUS10U
+Washington10URedmond10U
+Microsoft Corporation1200UÆù»ßaüFÁ'$gr!¯KdPb±]ýw=ðWu¬½BM@QÑ>gõfÀD~ïÐKýnåÊ±¨òz*
+1ðÚN¶5èx°éÍ<ç/Dº§ôÜd½¤Á 	xÍü¼ÀÉD]^O"M £æ0â0	+7 0UÕc:\1óC{|FÅ3hZmU0	+7
+ S u b C A0U0Uÿ0ÿ0U#0ÕöVËè¢\bhÑ=[×ÎÄ0VUO0M0K I GEhttp://crl.microsoft.com/pki/crl/products/MicRooCerAut_2010-06-23.crl0Z+N0L0J+0>http://www.microsoft.com/pki/certs/MicRooCerAut_2010-06-23.crt0 U ÿ00	+7.00=+1http://www.microsoft.com/PKI/docs/CPS/default.htm0@+042  L e g a l _ P o l i c y _ S t a t e m e n t . 0	*H÷  æQâÆà?q=£¡!o³ë¦Ìõ1¾Ïâ©þúWm0³ÂÅfÉjßõçðx½Ç¨%ãù¼íkTW+QDû¹SÌô`vÌ@@AÜ\ÿ\ù^5$VKtïBÈ¯¿Æò7}Z?òyJR ¯8õ/yeÙ©µkäÇÎöÊz oK0D$"<Ïí¥Y¸±©Û²§B¢ÉÏAMàù*£f0Ó»t2Kßc{õ/Ç!¯Yµ®ÜD<Pq×¡ÒÅUãiÞWÁÑÞ0ÀýÌæMû¿]Oé8/¼ÏX.ï P5Úï	'Õ³~5ºÚ6ÛÓ_ÞtI¡Ë040ø¡Ð¤Í0Ê10	UUS10U
+Washington10URedmond10U
+Microsoft Corporation1%0#UMicrosoft America Operations1&0$UThales TSS ESN:2264-E33E-780C1%0#UMicrosoft Time-Stamp Service¢#
+0+ ¼î ÊÁ3wQX¹@  c¸ TXº   C`BYYYYYYY± CTX@
+@@	@±CTX²@º  	 ³±CRX²@¸±	@¹  CRX²@º 	@¹ CRX²@¸ ±	@²@º  	 YYY¹@  U¹@  c¸ UZX³ ³ YYYBBBBB-,E±N+#°O+ °@QX!KQX°%E±N+`Y#KQX°%E dc°@SX±N+`!Y!YYD-, ° P X#e#Y±pE°O+#±a&`+X°CY#XeY#:-,°%Ic#F`°O+#°%°%I°%cV `°b`+°% FF`° ca:-,° ±%±%> >±°
+#eB°#B±%±%? ?±°#eB°#B°± CTXE#E ic#b  °@PXgfYa° c°@#a°#B± B!!Y-, E± N+D-,KQ±@O+P[X E±N+ D ±@&aca±N+D!#!E±N+ #DDY-,KQ±@O+P[XE °@ac`#!EY±N+D-,#E E#a d°@Q°% ° S#°@QZZ±@O+TZXd#d#SX±@@a ca cYYc±N+`D-,-, -,±
+C#Ce
+-,±
+C#C-,°%cf°%¸  b`#b-,°%c° `f°%¸  b`#b-,°%cg°%¸  b`#b-,°%cf° `°%¸  b`#b-,#J±N+-,#J±N+-,#J#Ed°%d°%ad°CRX! dY±N+#° PXeY-,#J#Ed°%d°%ad°CRX! dY±N+#° PXeY-, °%J±N+;-, °%J±N+;-,°%°%°g+;-,°%°%°h+;-,°%F°%F`°%.°%°%°& ° PX!°j°lY+°%F°%F`a°b  #:# #:-,°%G°%G`°%G°ca°%°%Ic#°%J°c Xb!Y°&F`FF`° ca-,°&°%°%°&°n+  #:# #:-,# °TX!°%±N+°P `Y `` °QX!! °QX! fa°@#a± %P°%°%PZX °%aSX!° Y!Y°TX fae#!!!° YYY±N+-,°%°%J° SX° #°Y°%F fa °&°&I°&°&°p+#ae° ` fa° ae-,°%F  ° PX!±N+E#!Yae°%;-,°& ¸ b ¸ c#a °]`+°% 9Xº ]  &cV`+#!  F ±N+#a#!  I±N+Y;-,º ]  	%cV`+°%°%°&°m+±]%`+°%°%°%°%°o+º ]  &cV`+ ° RX°P+°%°%°%°%°%°q+°8° R°%°RZX°%°%I°%°%I` °@RX!° RX °TX°%°%°%°%I°8°%°%°%°%I°8YYYYY!!!!!-,º ]  %cV`+°%°%°%°%°%°%°	%°%°n+°8°%°%°&°m+°%°%°&°m+°P+°%°%°%°q+°%°%°%°8 °%°%°%°q+`°%°%°%e°8°%°%` °@SX!°@a#°@a#¸ÿÀPX°@`#°@`#YY°%°%°&°8°%°%°8 ° RX°%°%I°%°%I` °@RX!° RX°%°%°%°%°%°%I°8°%°%°%°%°
+%°
+%°%°q+°8°%°%°%°%°%°q+°8°%°%¹ÿÀ 8YYY!!!!!!!!-,°%°%°%°% ° PX!°e°hY+d°%°%°%°%I  c°% cQ± %T[X!!#! c°% ca °S+c°%°%°%°&J° PXeY°& F# F°& F# F°  ° #H° #H  °#H°#H °#H°#H#² #8² 	#8±°Y-,#c#c`d¹@  cPX° 8<Y-,°%°	%°	%°&°v+#° TXY°%°&°w+°%°&°%°&°v+° TXY°w+-,°%°
+%°
+%°&°v+° TXY°%°&°w+°%°&°%°&°v+°w+-,°%°
+%°
+%°&°v+°%°&°w+°%°&°%°&°v+° TXY°w+-,°%°%°%°	&°v+°&°&°%°&°w+°%°&°%°&°v+°w+-,°%°%J°%°%J°%°&J°&°&J°&cca-,±]%`+°&°&°
+%9°%9°
+%°
+%°	%°|+° P°%°%°
+%°|+° PTX°%°%°%°%°
+%°	%Á°%°%°%°%Á°%°%°%¹ÿÿ v+°%°%°%°
+%°w+°
+%°%°%¹ÿÿ v+°%°%°
+%°%°w+Y°
+%F°
+%F`°%F°%F`°%°%°%°%°& ° PX!°j°lY+°%°%°	%°	%°	& ° PX!°j°lY+#°
+%F°
+%F`a° c#°%F°%F`a° c±%TXY°
+& °%:°&°&°& :±&TXY°& °%:# #:-,#°TX¹  @ ¹@   Y°TX¹  @ ¹@   Y°}+-,°TX¹  @ ¹@   Y°}+-,°TX¹  @ ¹@   Y°}+-,°&°&°&°&°}+-, F# F°
+C°Cc#ba-,°	+°%.°%}Å°%°%°% ° PX!°j°lY+°%°%°% ° PX!°j°lY+°%°%°%°
+%°o+°%°%°& ° PX!°f°hY+°%°%°& ° PX!°f°hY+TX}°%°%Å°%°%Å°&!°&!°&°%°%°&°o+Y± CTX}°%°+°%°+  ia°C#a°`` ia° a °&°&°8a iaa°8!!!!Y-,KR±CSZX# < <!!Y-,#°%°%SX °%X<9Y°`¸ÿéY!!!-,°%G°%GT  °` °a°+-,°%G°%GT# °a# °&  °`°&°+°+-,°CTXKS°&KQZX
+8
+!!Y!!!!Y-,°+XKS°&KQZX
+8
+!!Y!!!!Y-, °CT°#°_#x!± C°V#y!°C#°  \X!!!± GY  #¸ cVX¸ cVX!!!±,Y!Y°b \X!!!± Y#°b \X!!!± Y°a¸ÿ³#!-, °CT°#°{#x!± C°r#y!± C°  \X!!!°cY  #¸ cVX¸ cVX°&°[°&°&°&!!!!±6 #Y!Y°&#°b \X\Z#!#!°Y°b \X!!#!°Y°&°a¸ÿ#!-   @ÿ?ÿ>g>ÿ=ÿ;ÿ;Í~<ÿ};1|:ÿ{9z9ÿy8ÿx8Ew7ÿv46u4gt4ÿs6ÿr6«q5ÿp3ÿo1ÿn1Ím2ÿl0ÿk0Íj/i/ÿh/g-f-ÿe.ÿd-c,ÿb+Va+ÿ`+_I gH ÿG OF %Eÿ@ÖDÿCBÿAÿ@>=g=;J<;V9864«54&ÜæG«]UDJ}ð©þéþéP¾     "  @
+j
+
+rr +2+29/+013#!#3!ZÈÈýúÈÈútdýý   ¨    @j
+	j
+rr +++2+201!!!5!!5!þ³Mü Kþµ`Îûð¾¾¾  `ÿì0  @		jrj	r ++++9/01#"&&533265!5!0tÜÛrÈþ<´Íkuß¦¾        @ jrr +2+29+9901#36653#ÈÈ²òvÎbòGþ9üößWÄÞþtýf      L  @	 jrr +++01%!!3häüTÈ¾¾    0  @ij
+r
+r +2+29++201#####!30ÀÌÀ8útý´Lûpýb       @
+	rr +2+299013###33\ÀüþHÀü¸útûæû¶   Lÿìd    @jjr	r ++++01! !$! !Lýô:þÆþÆ:Ðäýý0¸,ýÔýè     `   @j
+jr
+r +++9/+01 ###!654&##3íôô«ÚÈ¢®®ÚÚpØáuþHüê¢ý¨  Lþ4d    @jrj	rjr +++2+++01 33# 5$! $! ! ¶ìfRþNþ\þRþh::þÆþÆþè´¸Däýýt>º,ýÔ    v   @jjrr +2++9+9901!#!#!2!2654&#!þÿþÞÈêÐl|u%üÜ"wxþÞýäeÁÒ1ý½Ú~r|   ÿì!  &  rjr +2++2+901&'732654&''.546632&#"#«EÌ 17ôfz<qïÀq¨4>ÄrDnç¹À ?E.0>DiOuD¸=E,,0LrTsD   <ÿì$d  @jj	rj r +2++2++201%#"&&5!5!3!!3267$¢È^þö
+Ôâþ|.iSX¸ä°@þÀ°þ&q
+
+   ÿì8  !@rjr j
+r ++2+2+2+201%'##"&5332653þ¬c±ÁÐj`vtÔªª
+ÖltÆ¶Ðý0`h¯Nü   P  `$  @	
+r r +2+901333!Pâ"âþþæ$üpûÜ   F  j$  @
+r
+r +2+229013!#!3333ÒþèhhþÞxÈP¸$ûÜJü¶$ü|ü|  j  F$  @
+r
+r +2+2901	##3Fþðþýùð{þðþþ$ýðýìpþþs   2þ V$  @r
+rjr ++++2901'7667#33VþÎ<Ê´
+¦¥8rþdÜP$ü:¿çu¾}$ü|	      $ 	 @	jr j
+r ++2++201%!!5!5!müiýX°°°Ä°°ÿÿ y ¼7¤ °   öæ  j$ / _@/
+
+!!%%EE  ª   
+ !@j	`	j	r jr ++2++Í+01%!!5!5%3à<übþ²NÔºººtÊx     H   @jrjr ++2++9/01%!5$ 54#"#46632 HüdEEøemÖgÅààþîþêººà³Ðþe]wªYÕ×Ùþs¶  zÿìF  $	!j!rjr ++++901 # 3!2654&##'6654&#"#46632¶sÜþÖàÌ ãÙzps}ÖpÖÌÞJXÓÁ~´^¢ê|pxqWae]wªY¥Tf   H  `  @j
+	rr ++9/93+201##!73!3`Êý8ÇÎ§×Êî°þÂ>ûü²üb   ÿìF    Æÿì   ÿÿý ÿì` #IûÜ   Iÿt  ÿÿøÈÿì #I÷   #Iûd   D  üÿüð  j77##!j&#&# -$OOKKDDCC<<jNNJJGGBB??!;7733//++''!#j!!$rr +23333+99//+233333333333+2333333333333333301#3##!#!#!#!#!##53#533!3!3!3!3!33!!!!!!!!!³Ñà°þü°þh°þü°þh°þü°¤³Ñà°°°°°°¤õþü.þhHþü.þhLþüzþªþhþhþhþhþhþhªhªhþhþhþhþhþhþýîhþhþhþhþhþ ó   K O S W [ _ c g Ñ@jHDD@@<<884400,ffbb__ZZWWRROOüÜÔ$¸ütû2JøøýÒºþÆº ÷ÿBJ      $@jjjr ++?3+2Ì2+201#!!%!!!!%!!ûxüÜÔ$¸üûðúîtû2lûðJøøýÒºººþÆººº ü0ÿBîJ  ÀþlÀØÀ#ºþU«þU«º©þW©þW ÷¸ ¾Ì  6@ii
+
+j ?+233+23+2333301!#!#!#!5!3!3!3þlÀüÄÀüÄÀþlÀ<À<À#ºþU«þU«þU«º©þW©þW©þWÿÿüh ¾ÄÌ #®ü   ³ÿt  ÿÿ÷¸  ì #²÷T   #²ÿL   FûP ´ÿÿ÷¸ÿì #²÷T   #²ÿL   IûP   ünü   @
+j  j  ?+Æ+01!!!!üøøøøºþÆº ÷T Îü¼    @j jj ?+Æ+Î+01!!!!!!÷T¨óX¨óX¨óX¼ºàºàº  ÷¸ pÀ  +@ j
+jj`j ?Î+Î++9Î+01575!5!75'!5!5'ºüFÈöê	üæÝõû	ÌýêzýèÜºº   üh pÀ  +@ j
+jj`j ?Î+Î++9Î+01575!5!75'!5!5'ºüFÈûLæÝú«jÌýêzýèÜºº   ÷¸ pÀ   7@!j
+
+	j j `j
+ ?Î+Î2+2+9Î2+20175!5!75'!5!5'5	55ý6Èùº,æÝøËJÌºüFÐºüFýlLºº Üýêzýè¨ýêzýèÜpn ÷¸ p    5@ 
+j	ijj j i ?+2+2+Î9++2+201!5!%5!%!dþxøÜî¾4ýlüFºô $þ>ù<ÚºüÜþþÜzýÜÜþ ÷Tÿüð  "@jr
+	j
+ j ?3+2Æ2+2++01!!!#!5!!5!3!üúWFù\êÊêúÆùËëÊëKbþÆºþ.Òº:ºÔþ,  üh p 	 $@j	j	jj	j	 ?+++99++01!555üMüýl"¼þ
+ÜpnÜþ
+ ÷¸ pÀ  +@jj
+j	j 	j ?+9+2+2+2+2015%6675!555!5&&%5ÀüF­qøéüýl0îþØzýèðjEÈÎý¼,ÿÿüT ÖÚ´ #´ûô   O ÿÿ÷¤ ÖÀ´ #³ÿp   #´÷D   OûZ   ü³ÿö   @j j j r ++++901ü³àú ûê*lú`jþÑ- %j# !j r-jj	rjj jj j r ++++9932++99++3+2++3+290155#5'&&54673654'ÀüB¼û02¥¹»úÒý&PÅ·PVGK*ÊþvÜ
+ûþSN¼«ÁþÈ*ÊØþìýñÃ$D¼ªÈþèý½bMCX#þËþu%;ÿÿüT ¾Ì #´ûô   ®ÿL  ÿÿ÷¤ ¾ÀÌ #³ÿp   #´÷D   ®ûZ   ýÿÈ>   J  %@jj	
+jr j r ++99++99++013#5TÔüÜÔûÒý&ÎJøø.ðÊÜþìþf  ÷ÿBÀJ  ;@&
+ jrjjjjjr ++2++92++++90155#53ÎüB¼ü#ýµÔ|ûRÒý&XÔþÊþvÜ
+úÝÊÜþìþN@  ü¸f   @j
+i
+ji j ?++++9+01!#"&'&&#"#5463232655!ü g3gKNd304Ê5hQNk506&^JN8686aW2F«½22221+ ýDn¼º   "@j`jji ?+99++Î+01 63232553#"&'&&#"#5!!ýDÌÎL_eKªÊ·»LhbLÈÌxú¸! ! Ì2ÅÁ ! !¸2¸º  ü\ pÀ 8 1@  j-j'j'- 78j 7jjj j r ++++++9+++015%6675&&'&&#"#"&&'&&#"'632326766325&&%5ÀüF­qå i  i i  h t t p s : / / s c r i p t s . s i l . o r g / O F L  h t t p s : / / g i t h u b . c o m / m i c r o s o f t / c a s c a d i a - c o d e / b l o b / m a s t e r / L I C E N S E  s  s  s  s  s  s  s iiihttps://scripts.sil.org/OFLhttps://github.com/microsoft/cascadia-code/blob/master/LICENSEsssssss i  i i  h t t p s : / / s c r i p t s . s i l . o r g / O F L  h t t p s : / / g i t h u b . c o m / m i c r o s o f t / c a s c a d i a - c o d e / b l o b / m a s t e r / L I C E N S E  s  s  s  s  s  s  s AdobeUCS ¬    ] ¬                    × ¬* ¬                                                                    " ¬        X ¬            ­ G                    æ             " ª                                             =                    æ                                 ô                                                     Ë m                    e ¡             ¡                                    P ¡ l                x ¡        ì ¡                            ì                 É ¡    à ¡                     ¡ ¡                    ª f                                            Å ¡        í ¡            O I                    Y                                                          > 7                Ì 6                                 Õ \                                                    b Z                             Z    4 `            û ]                                                                                                                                                                                                    Ä 5                4 `                            Ö                                 Ö                                 Ö                         4                         8 Z                                            4         Ê                                                     ® !                u !                                u ! !    Ù !                                Ù !                                                                    w E:± -, E°%Ead°PQXED!!Y-, E° C`D-,°C°Ce
+-, i°@a°  ±,À¸ b`+d#da\X°aY-,E°+°QX¹@  c¸ T\°Y- ±	ASÈÆ 8 ÇÆ 8 Ý 8Ú UÙ 8× UØ 8× UÖ 8Õ UÔ 8Ó UÒ 8Ñ U¿ 8¾ U½ 8¼ U Û 4Û TÛ  4Û TÛ dÛ ¤Û ÔÛ  kÕ  Ñ  Â DÂ dÂ tÂ Â  ¤¾  ¤¼   ´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸~´	J ¸}´	J ¸|´	J ¸{´	J ¸z´	J ¸y´	J ¸x´	J ¸w´	J ¸v´	J ¸u´	J ¸t´	J ¸s´	J ¸q´	J ¸p´	J ¸o´	J ¸n´	J ¸m´	J ¸l´	J ¸k´	J ¸j´	J ¸i´	J ¸h´	J ¸g´	J ¸f´	J ¸e´	J ¸d´	J ¸c´	J ¸b´	J ¸a´	J ¸`´	J ¸_´	J ¸^´	J ¸]´	J ¸\´	J ¸[´	J ¸Z´	J ¸Y´	J ¸X´	J ¸W´	J ¸V´	J ¸U´	J ¸T´	J ¸S´	J ¸R´	J ¸Q´	J ¸P´	J ¸O´	J ¸N´	J ¸M´	J ¸L´	J ¸K´	J ¸J´	J ¸I´	J ¸H´	J ¸G´	J ¸F´	J ¸E´	J ¸D´	J ¸C´	J ¸B´	J ¸A´	J ¸@´	J ¸?´	J ¸>´	J ¸=´	J ¸<´	J ¸;´	J ¸:´	J ¸9´	J ¸8´	J ¸7´	J ¸6´	J ¸5´	J ¸4´	J ¸3´	J ¸2´	J ¸1´	J ¸0´	J ¸/´	J ¸.´	J ¸-´	J ¸,´	J ¸+´	J ¸*´	J ¸´	J ¸'´	J ¸&´	J ¸%´	J ¸$´	J ¸#´	J ¸"´	J ¸!´	J ¸ ´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸
+´	J ¸	´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸ ´	J ¸ÿ´	J ¸þ´	J ¸ý´	J ¸ü´	J ¸û´	J ¸ú´	J ¸ù´	J ¸ø´	J ¸÷´	J ¸ö´	J ¸õ´	J ¸ô´	J ¸ó´	J ¸ò´	J ¸ñ´	J ¸ð´	J ¸ï´	J ¸î´	J ¸í´	J ¸ì´	J ¸ë´	J ¸ê´	J ¸é´	J ¸è´	J ¸ç´	J ¸æ´	J ¸å´	J ¸ä´	J ¸ã´	J ¸â´	J ¸á´	J ¸à´	J ¸ß´	J ¸Þ´	J ¸Ý´	J ¸Ü´	J ¸Û´	J ¸Ú´	J ¸Ù´	J ¸Ø´	J ¸×´	J ¸Ö´	J ¸Õ´	J ¸Ô´	J ¸Ó´	J ¸Ò´	J ¸Ñ´	J ¸Ð´	J ¸Ï´	J ¸Î´	J ¸Í´	J ¸Ì´	J ¸Ë´	J ¸Ê´	J ¸É´	J ¸È´	J ¸Ç´	J ¸Æ´	J ¸Å´	J ¸Ä´	J ¸Ã´	J ¸Â´	J ¸Á´	J ¸À´	J ¸¿´	J ¸¾´	J ¸½´	J ¸¼´	J ¸»´	J ¸º´	J ¸¹´	J ¸¸´	J ¸·´	J ¸¶´	J ¸µ´	J ¸´´	J ¸³´	J ¸²´	J ¸±´	J ¸°´	J ¸¯´	J ¸®´	J ¸­´	J ¸¬´	J ¸«´	J ¸ª´	J ¸©´	J ¸¨´	J ¸§´	J ¸¦´	J ¸¥´	J ¸¤´	J ¸£´	J ¸¢´	J ¸¡´	J ¸ ´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸´	J ¸~´	J ¸}´	J ¸|´	J ¸{´	J ¸z´	J ¸y´	J ¸x´	J ¸w´	J ¸v´	J ¸u´	J ¸t´	J ¸s´	J ¸r´	J ¸q´	J ¸p´	J ¸o´	J ¸n´	J ¸m´	J ¸l´	J ¸k´	J ¸j´	J ¸i´	J ¸h´	J ¸g´	J ¸f´	J ¸e´	J ¸d´	J ¸c´	J ¸b´	J ¸a´	J ¸`´	J ¸_´	J ¸^´	J ¸]´	J ¸\´	J ¸[´	J ¸Z´	J ¸Y´	J ¸X´	J ¸W´	J ¸V´	J ¸U´	J ¸T´	J ¸S´	J ¸R´	J ¸P´	J ¸O´	J ¸N´	J ¸L´	J ¸K´	J ¸J´	J ¸I´	J ¸H´	J ¸G´	J ¸F´	J ¸E´	J ¸D´	J ¸C³	J¸²>¸²¸²>¸²:¸²>¸²>¸~²¸}²>¸|²>¸{²>¸z²>¸y²A¸x²C¸w²C¸v²C¸u²A¸t²C¸s²C¸r²A¸q²B¸p²B¸o²B¸n²C¸m²C¸l²C¸k²E¸j²E¸i²E¸h²E¸g²E¸f²D¸e²E¸d²E¸c²E¸b²E¸a²E¸`²E¸_²E¸^²D¸]²E¸\²E¸[²E¸Z²E¸Y²E¸X²E¸W²E¸V²E¸U²E¸T²E¸S²E¸R²E¸Q²E¸P²E¸O²E¸N²E¸M²E¸L²E¸K²E¸J²I¸I²I¸H²J¸G²J¸F²K¸E²L¸D²L¸C²L¸B²K¸A²I¸@²I¸?²J¸>²J¸=²J¸<²K¸;²K¸:²L¸9²L¸8²L¸7²L¸6²L¸5²I¸4²I¸3²J¸2²J¸1²J¸0²K¸/²K¸.²L¸-²L¸,²L¸+²L¸*²L¸²L¸'²I¸&²I¸%²J¸$²J¸#²J¸"²K¸!²K¸ ²L¸²L¸²L¸²L¸²L¸²L¸²N¸²N¸²O¸²O¸²N¸²N¸²O¸²O¸²O¸²N¸²N¸²O¸²O¸²O¸²N¸²N¸
+²N¸	²O¸²O¸²O¸²P¸²Q¸²Q¸²P¸²Q¸²Q¸ ²Q¸ÿ²Q¸þ²P¸ý²Q¸ü²Q¸û²Q¸ú²P¸ù²Q¸ø²Q¸÷²Q¸ö²Q¸õ²T¸ô²S¸ó²T¸ò²T¸ñ²T¸ð²S¸ï²T¸î²T¸í²T¸ì²S¸ë²S¸ê²T¸é²T¸è²T¸ç²T¸æ²S¸å²T¸ä²S¸ã²T¸â²T¸á²T¸à²S¸ß²S¸Þ²T¸Ý²T¸Ü²T¸Û²T¸Ú²S¸Ù²T¸Ø²T¸×²W¸Ö²V¸Õ²V¸Ô²W¸Ó²W¸Ò²W¸Ñ²W¸Ð²V¸Ï²V¸Î²W¸Í²W¸Ì²W¸Ë²W¸Ê²V¸É²V¸È²W¸Ç²W¸Æ²W¸Å²W¸Ä²W¸Ã²V¸Â²W¸Á²W¸À²W¸¿²V¸¾²V¸½²W¸¼²W¸»²W¸º²W¸¹²W¸¸²V¸·²W¸¶²W¸µ²W¸´²W¸³²?¸²²[¸±²[¸°²[¸¯²[¸®²[¸­²[¸¬²[¸«²[¸ª²>¸©²?¸¨²?¸§²[¸¦²[¸¥²[¸¤²[¸£²[¸¢²[¸¡²[¸ ²[¸²>¸²?¸²?¸²[¸²[¸²[¸²[¸²>¸²[¸²[¸²[¸²>¸²?¸²?¸²[¸²[¸²[¸²[¸²[¸²?¸²[¸²[¸²[¸²[¸²[¸²a¸²b¸²b¸²f¸²f¸²U¸²E¸²6¸~²6¸}²a¸|²b¸{²b¸z²d¸y²f¸x²f¸w²f¸v²f¸u²f¸t²f¸s²E¸r²b¸q²b¸p²c¸o²d¸n²f¸m²f¸l²f¸k²f¸j²f¸i²b¸h²b¸g²a¸f²d¸e²d¸d²f¸c²f¸b²f¸a²f¸`²f¸_²f¸^²U¸]²E¸\²E¸[²6¸Z²a¸Y²b¸X²b¸W²c¸V²d¸U²f¸T²f¸S²f¸R²f¸Q²@¸P²U¸O²V¸N²¸M²-¸L²@¸K²@¸J²A¸I²@¸H²@¸G²A¸F²~¸E²¸D²¸C²¸B²F¸A²F¸@²F¸?²F¸>²D¸=²F¸<²Y¸;²Y¸:²[¸9²[¸8²G¸7²X¸6²Z¸5²[¸4²[¸3²,¸2²G¸1²U¸0²W¸/²W¸.²X¸-²Y¸,²Y¸+²Z¸*²Z¸²[¸'²[¸&²[¸%²V¸$²V¸#²W¸"²X¸!²Y¸ ²Z¸²Z¸²[¸²[¸²[¸²[¸²[¸²]¸²^¸²_¸²_¸²_¸²_¸²_¸²]¸²^¸²_¸²_¸²_¸²_¸²]¸²^¸
+²_¸	²_¸²_¸²_¸²]¸²^¸²_¸²_¸²_¸²_¸ @ÿbÿbþcýdübûbúbùcød÷dödõdôbóbòcñdðdïdîdíbìbëcêdédèdçdægåhähãhâhágàhßhÞhÝgÜhÛhÚhÙhØk×1ÖkÕlÔ&Ó&ÒlÑ+Ð+Ï+ÎkÍlÌmËkÊlÉmÈjÇiÆhÅgÄ&Ã1Â1Á1@ÿÀ1¿1¾1½q¼r»sºt¹t¸t·q¶qµr´s³t²t±t°t¯y®z­|¬}«~ª~©~¨~§~¦~¥-¤~£~¢y¡~ ky~~yz|}~~~~~~k-
+N
+O
+g
+¥
+§%88UU«UU}U~«}U}}}K}{}«}Û}@
+|UzU{«zUyUwUx«wUº f@<Uv«uUuutuôu«uDu0u uu utUrUs«rU rPrr°r;°ràr r
+¸ÿÀ³rF¸ÿÀ@rFqUoUp«oUnfmUj%i8gUh«gUf8dUe«dUd/dc8bUa8`U_8]U^«]U\8ZU[«ZUZ/ZY8XUW%V8TUU«TUS8QUR«QUO8NUN%M8KUL«KUJ8HUI«HUG8FUE8  ¸ÿÀ@NF B0@àð °À%¸ÿð@,M$#&%ô"#
+ ¯#¿#Ï###RUU ???99//]]9993í2310+]++++++ ++@$#&%ôl"#
+##RUU ???99//9993+2301Y%#".'!#"&&67>32#!u%%	oýæj
+#%²' *{ßÂ=	;þÉ		²ý{  aÿð 9 °+X³ ;+¸ÿè³M+¸ÿð³M+¸ÿì³M+¸ÿî³M+¸ÿè³M+¾3  / ! &,²S»* 5 0.±	V ?ýÔí?ýÔí/á+++++ÖÄ10±!¸/³l!&¸,´lS5¸*³l5	0¸.²l	V ?+Ä+?+Ä+01Y%#".54>32#".#"32>32@_{I~ËMSÑ8jZF2OqOVd75c[MsQ4
+·´l"QU ??+9/+01Y#!!2#!#".5463!2T
+þ&À
+
+þ@ ""
+Gc  ¬ÿú 6 D ½°+X@.7M7M7L7M7M7¸3·°+X¹ Aÿè´LA¸ÿð³MA¸ÿð³MA¸ÿð³MA¸ÿè³MA¸,@+2@L2@M$2$2LMMMMº1  ÿÀ³M ¸ÿÀ³M ¸ÿÀ³M ¸ÿÀ¶L .»' 7 
+&@ 77@L¸ÿÀ@
+L77<¸µA´lQU ??+201Y#!#".5!".54>3!2×	þ!"þ	Äûb  ªÿíy + µ°+X@`- M M M 
+M M ¸@ @M @M @M ¸ÿè³M¸ÿð³M¸ÿð³M¸ÿö³M¸ÿè³Mº 
+ÿÀ³M
+¸ÿÀ@	M
+&RR¸/%L%%"L¸8@
+5#õ0
+¸²:f¸±0i ?í?í99//í/áÔÄá9/10@#õl0:
+¸´l:f0¸²l0i ?+?+99//+01Y#".#"3267#".54>3!2#".54>32î	1LmLVa47cQ.a'ì_ !PTV	þ &l,!	O'&|þ+UéÞ#<+þ®/@  Iÿîü2 K °+X¹ Bµ&4&4¸6² 0¸@	9>ùC+f
+¸¶ 0¸±i ?ýÔ]í?99ýÔí/Ôá99//á10±90¸@l9+>ùlC+f
+¸³l¸²li ?+Ä+?99+Ä+01Y#".54>3232>54.54>32#".#"ü;fS3_L5-Fa<-L7+FZ]ZG*4\|H*RC1		 @
+23222 ¸²
+¸;@  &&-e&ehh ???99?/3/ÝáÝá99//99áá10@-e&ehh ???99?01Y%#".''#"&&67&&66327>32#"
+ÙÔ
+!!&þã>}þÝËþ ^	þ9  ÿús& $ G°+X¹ ²¸²$ ¸@	eeh ??9?/ñ9ÕáÝá10·eeh ??9?01Y#".5&&66323>32	"!þ´&"%	üô	#"%þ~O	þ0Ð  \ÿí?Ê 3 @ ö°+X@ BB/B	4M4M4M4L4¸÷@ ''  M :¸ÿð³M:¸ÿè³M:¸ÿè³M:¸ÿè´L:¸@Å 44;À4 444.A*¸@Ð"""ê.J=ÜM /?í?í9/]í9/]q^]í/á++++Ä+^]9/á++++2910^]@4Ål44.A"*¸@l """.êl.J=ÜlM /?+?+9/_^]+9/+]01Y%#"&&55#".54>3354.#"#".54>32#"3267?;QGsQ->t¨i|1N9=aI1	BVf4aT&¤DdBYPAo=Z?F%FfALpJ%F4P5##,U~TÄ-?!·®WX+$+#  Zÿí¿o ~ Ü°+X´ wiO¸ö´H7O¸ù@3=3O3O3w&Z¸@w?ROR0d@dRdRd_WçJ|H_¸@	rM3í=H¸µ-MCíF ?í?í?3í2?í?3í99//]]/áÔÄ99//3á2ÆÔáÄ910@RR ddRdRd_|WçlJ|Hr_¸@lrM3=íl=H-¸@	l-MCílF ?+?+?3+2?+?3+99//_^]]01Y&&54>3232##32>32#".5#"&54>3354.#"#".#"32>32#".54>327.[SS}R+æ	æ7F$'2Gc@w	w-B2b_O@ 	¦C}D?X74VA!=@F'wMVM±bt»GECýESW<b|@De=*C1  ]ÿíÊ + 4 ê°+X@*/6?6o6 M M!,M,M,M,L,¸ùµD+¤++¸ÿðµM+4¸ÿà³M¸ÿî³M¸ÿà³M¸ÿè´L¸
+@!!,ÇÀÐ/Ü&Jê`p	êM ?ýÔ]í?í9/]qrí/á++++2Ý+]á++++9/++10]@",Çlv&/Ül&Jêl 	êlM ?+Ä_^]+?+9/]+01Y#!32>32#".54>32'6&#"'ý²FpQ@dI/6Vq@o§r:<q cj`-¦yw=\>"'!KxV.>z¸zt¹EDsX.Le7   5þÈ > N _°+X@-GMGMG LG3?¸ÿø³M?¸ÿð³M?¸ÿà¶L?O¸ÿà@LO03¸ÿà³M¸ÿÀ@M-33- ¸ÿà@4M XMX LX*%@L%08JÚSè`8é<H* BÙ8J[Ù O ?í?í9?í9/íÖí9/+3Í++Ä+9////++9Í+Í+++Í+++Í10@'08JÚlSèl`8<él<H* 8BÙl8J [Ùl O ?+?+9?+9/+Æ+901Y###"&'#".54>7&&5467&&54>32!24&#"32>4&''32>#2]N7cA6ëCpR.4k¦qmb,!1 1/2%$4\LYf7Hý^:?- R8I2>P#A¸²-JK¸µ#LëO ?í?í?í9?33/áÄ9/á2910@ R8I2>P#-A¸´l-J#K¸@	l#LëlO ?+?+?+9?3301Y%#".54>3232>55#".54>3254>32&&#"32>77l¡l1cS6		-IiD@aB 2b_DA@$  ®3V@ >@F'DzC>Y7év¼G"4#þ>é		y*>.Fd@~}  ¿  æ	ç6G%[!
+%KsNþ
+]_	
+		%KsN $Ö		Öþÿ$ þ
+]_	
+	ÿÿ !ÿïS/&´   %    !ÿïAØ j ³°+X²>O¸ù@j2jj]]jN¸ù²B1 ¸ø²%S¸@dMHL>H1H++ 8088O í%H¸±M ?í?í22Ä]9/????í/3á2Ýá9///3á2/10±dS¸@ldMHL>H1H++ 888%O %íl%H¸²lM ?+?+22Ä_^]9/????+01Y32>32#".5#"&54>3354>32!4>32!2#".5!32>32#".5e7G$	;&2,,?$ã0%$42&$I.ä	A/1/Oi<FsO+&&.þS.. 4C#$F5!+5   GÅn % . |°+X±.¸´&¸W@ 	. Ql Hl.6à 6@l6q Wl   ¸ÿÀ´H v ?+_^]+?+9/]9+Æ]+9?+01Y###"&'#".5467&&5467&&54>32324&#"32>4&''32>e	K!>V58
+& .L4#IoKHfA,' #">W3/¶½:7A/#;9+/H307'04$þj'#     aËû  ! @°+X¿ Ú   W 
+ ´ps ??Þí/áÔá10±¸¶l@ps ??Î+01Y#".54>327#"&54632õ"0.!".0!ä		·*#!2`3;R1ä		8IG/-þ		B3.$=R8   EÅ¡  % >°+X¼    @	
+q#t ?í?í/áÔá10@lq#lt ?+?+01Y#".54>324.#"326¡%=.NU÷CpR-'LmGCoQ,ËU / s°+X¼ "´  $@	... ¸´/
+¸·@  #°+X¹  q´	H ?ÞÍ/á10´	@H ?ÞÍ01Y#"&54632Q,;:+,;:+þ¯Í:*°+X¹  w´	d ?ÞÍ/á10´	@d ?ÞÍ01Y#"&54632K,98*+98+þµ%7+	uºû9!++!!--   íÿí¯_   ÿöí~  &°+X² ¹  /í/Í10±¸±l /+01Y#!"&5463!2ü?Á		6&##&%#	ÿÿÿöYêt l ÿùþ ÿ  ,°+Xµ 
+éO ?í/Í10@ 
+
+
+@O ?Í_^]01Y#!"&5463!2 ü=ÃþÖ# #""    fu  KlB7ejvF¿	  \  +2 < o°+X¹ a¶3%3%3 9¸´  9¸4¶3.f9¸5±g ?í2?99í9//áÍ99//á10´  9.¸4@	l3.f9¸5²lg ?+2?99+9/01Y%#!".54>77>54.#"#".54>32!2+ý
+ÒDX3-C.3T?+	
+6Na5V}R²lT ?+2?99+9/9901Y%#!".54>7>54.#"#".54>32!2		ý8	úXi77Q4:`H/
+		:Vn>^].GmÍ/J	
+\xb++M:""'!%$5\zE>|®qÖ	  r  ! > Ê°+X@4¯l ?+2?+01Y%#!".54>77>54&#"#".54>32!2
+þc
+%26."5''5A#8S8pt,t `d$dHLL @DD044l|tdLD44DLdt|lX\JrvNvBz~F~2jn6nZ^^RVV:>>
+*..v~n^V>..>V^n~v&fb"& /Í/Í9///////3Í23Í23Í23Í23Í23Í23Í2/Í/Í9///////3Í23Í23Í23Í23Í23Í23Í210@8JrvNvBz~F~2jn6nZ^^RVV:>>
+*..v~n^V>..>V^n~v&fb"@& /Í/Í9///////3Í23Í23Í23Í23Í23Í23Í201Y#"5432'#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432#"5432%#"5432#"5432'#"5432Ô04400440÷3131$0440þ72222­3113R3113ý222204400440ý®0422$1441Ç2222þ\2222÷311322222220113þ×331ß222331V113ý{113½2/5ýH113004 331ß222þ331è113þÙ404.113ÿÿ ÍÔé³    ZÅ¶ð 3 h°+X² &¸@O1_1ß111þ[ØþÑ632-3C¬  Ë~ä  "0;!6P5+J:v=ç*-G<1/=ñ a s  i  i i  h t t p : / / e n . w i k i p e d i a . o r g / w i k i / M I T _ L i c e n s e  t h e    L a y o u t   L o g i c   S o f t w a r e  asiiihttp://en.wikipedia.org/wiki/MIT_Licensethe ÒLayout Logic SoftwareÓ i  i i  h t t p : / / e n . w i k i p e d i a . o r g / w i k i / M I T _ L i c e n s e  t h e    L a y o u t   L o g i c   S o f t w a r e     ¬                                   Ô   ¬                                      ¬                                   ,   ¬                                   Ø   ¬                                      ¬                                  ø           %        & ' ' 4 , A / N < [ > h D u E  W  Z  ^ © d ¶ h Ã t Ð z å ò ýP ]-o:vG}R]juÆJtz¥î­øº  Ã ø       Ç   %        & ' ' 4 , A / N < [ > h D u E  W  Z ¤ ^ ± d ¾ h Ë t Ø z í úPt9z?EîNø^  j ø       
+   %       : & K ' \ , y /  < § > ¸ D É E æ W Z ^1 dB hS tp zª¸ÆØPæ]÷o	v}0&UMicrosoft Code Signing PCA 20100210902182617Z220901182617Z0t10	UUS10U
+Washington10URedmond10U
+Microsoft Corporation10UMicrosoft Corporation0"0	*H÷  0
+ µö Z?Ü¹Kêr?glMr+_Æ¼P¬oÉøi³ã_Tå^ÄV].pQ.JPzõ³iiÙÝ°ÆâåØU1tVÊ3g175'>$aLÈt²W:D
+¸ùâPöaî¯>RòÖúNV­9ÁI­7'f=­Q½¶zsOÑëø?m¯GQGL=ä¿½´VXz'[ióc<lýïêøÙ¯2¨ÚÂ¡\Cy°YÉ"ØÑæ hJ*æÆèWaVç«Îc"ínbo/ÅbïÜ~,=UÞgmcÍÕ²åµcÓ²ÈÁÈ&
+Yìÿí5L¦¾R[õ¦ÚàHwÖGÕ¹Æèªîj-\`Æ´*[#_Eão7Ë3jM£jfcxÕ0Ï £ã0ß0	+7 0Uæü_{»" XärNµô!t#2æï¬0	+7
+ S u b C A0U0Uÿ0ÿ0U#0ÕöVËè¢\bhÑ=[×ÎÄ0VUO0M0K I GEhttp://crl.microsoft.com/pki/crl/products/MicRooCerAut_2010-06-23.crl0Z+N0L0J+0>http://www.microsoft.com/pki/certs/MicRooCerAut_2010-06-23.crt0U 00	+7.00=+1http://www.microsoft.com/PKI/docs/CPS/default.htm0@+042  L e g a l _ P o l i c y _ S t a t e m e n t . 0	*H÷  tïWOûvwØH±DçNp°Ð×m¬ÖCýäV¨«Ó¡
+É/ËÝ.;qOû¼÷t1Óx@ÄdÚ¨xÉf ò"l¾ÿÑ\¶ÍF^Üg$SkÊ_^®dÑõºVØÃÀowà×¸gö¡ñ0í
++71Ý0Ù	*H÷ Ê0Æ10	`He 0U*H÷	 D@0<
++Y
+010	`He  Pß6ë«|ßÿÅVÁc²5V*ÃJ;$\aü!ÂH20220209202010.168Z0ô Ô¤Ñ0Î10	UUS10U
+Washington10URedmond10U
+Microsoft Corporation1C÷çÚ åÒÞâ>]U~ËæÆù»ßaüFÁ'$gr!¯KdPb±]ýw=ðWu¬½BM@QÑ>gõfÀD~ïÐKýnåÊ±¨òz*
+1ðÚN¶5èx°éÍ<ç/Dº§ôÜd½¤Á 	xÍü¼ÀÉD]^O"M £æ0â0	+7 0UÕc:\1óC{|FÅ3hZmU0	+7
+ S u b C A0U0Uÿ0ÿ0U#0ÕöVËè¢\bhÑ=[×ÎÄ0VUO0M0K I GEhttp://crl.microsoft.com/pki/crl/products/MicRooCerAut_2010-06-23.crl0Z+N0L0J+0>http://www.microsoft.com/pki/certs/MicRooCerAut_2010-06-23.crt0 U ÿ00	+7.00=+1http://www.microsoft.com/PKI/docs/CPS/default.htm0@+042  L e g a l _ P o l i c y _ S t a t e m e n t . 0	*H÷  æQâÆà?q=£¡!o³ë¦Ìõ1¾Ïâ©þúWm0³ÂÅfÉjßõçðx½Ç¨%ãù¼íkTW+QDû¹SÌô`vÌ@@AÜ\ÿ\ù^5$VKtïBÈ¯¿Æò7}Z?òyJR ¯8õ/yeÙ©µkäÇÎöÊz oK0D$"<Ïí¥Y¸±©Û²§B¢ÉÏAMàù*£f0Ó»t2Kßc{õ/Ç!¯Yµ®ÜD<Pq×¡ÒÅUãiÞWÁÑÞ0ÀýÌæMû¿]Oé8/¼ÏX.ï P5Úï	'Õ³~5ºÚ6ÛÓ_ÞtI¡Ò0;0ü¡Ô¤Ñ0Î10	UUS10U
+Washington10URedmond10U
+Microsoft Corporation10&0
++Y
+ 
+0 ¡ ¡
+0  0	*H÷  ~­ó3 	a¤¹ùÕhÝÙ"z®Ê¾èãðãv$e¤qÉ[°³Åñ\>q9#w{Ñ,çòJäÞ[{~QX¹@  c¸ TX¹  °C`BYYYYYYY± CTX@
+@@	@±CTX²@º  	 ³±CRX²@¸±	@¸ °CRX²@º 	@¸°CRX²@¸ ±	@²@º  	 YYY¸@ °U¹@  c¸ UZX³ ³ YYYBBBBB-,E±N+#°O+ °@QX!KQX°%E±N+`Y#KQX°%E dc°@SX±N+`!Y!YYD-, ° P X#e#Y±pE±CKCQZX°@°O+Y#±a&`+X°CY#XeY#:-,°%Ic#F`°O+#°%°%I°%cV `°b`+°% FF`° ca:-,° ±%±%> >±°
+#eB°#B±%±%? ?±°#eB°#B°± CTXE#E ic#b  °@PXgfYa° c°@#a°#B± B!!Y-, E± N+D-,KQ±@O+P[X E±N+ D ±@&aca±N+D!#!E±N+ #DDY-,KQ±@O+P[XE °@ac`#!EY±N+D-,#E E#a d°@Q°% ° S#°@QZZ±@O+TZXd#d#SX±@@a ca cYYc±N+`D-,-, -,±
+C#Ce
+-,±
+C#C-,°%cf°%¸  b`#b-,°%c° `f°%¸  b`#b-,°%cg°%¸  b`#b-,°%cf° `°%¸  b`#b-,#J±N+-,#J±N+-,#J#Ed°%d°%ad°CRX! dY±N+#° PXeY-,#J#Ed°%d°%ad°CRX! dY±N+#° PXeY-, °%J±N+;-, °%J±N+;-,°%°%°g+;-,°%°%°h+;-,°%F°%F`°%.°%°%°& ° PX!°j°lY+°%F°%F`a°b  #:# #:-,°%G°%G`°%G°ca°%°%Ic#°%J°c Xb!Y°&F`FF`° ca-,°&°%°%°&°n+  #:# #:-,# °TX!°%±N+°P `Y `` °QX!! °QX! fa°@#a± %P°%°%PZX °%aSX!° Y!Y°TX fae#!!!° YYY±N+-,°%°%J° SX° #°Y°%F fa °&°&I°&°&°p+#ae° ` fa° ae-,°%F  ° PX!±N+E#!Yae°%;-,°& ¸ b ¸ c#a °]`+°% 9X¹ ] °&cV`+#!  F ±N+#a#!  I±N+Y;-,¹ ] °	%cV`+°%°%°&°m+±]%`+°%°%°%°%°o+¹ ] °&cV`+ ° RX°P+°%°%°%°%°%°q+°8° R°%°RZX°%°%I°%°%I` °@RX!° RX °TX°%°%°%°%I°8°%°%°%°%I°8YYYYY!!!!!-,¹ ] °%cV`+°%°%°%°%°%°%°	%°%°n+°8°%°%°&°m+°%°%°&°m+°P+°%°%°%°q+°%°%°%°8 °%°%°%°q+`°%°%°%e°8°%°%` °@SX!°@a#°@a#¸ÿÀPX°@`#°@`#YY°%°%°&°8°%°%°8 ° RX°%°%I°%°%I` °@RX!° RX°%°%°%°%°%°%I°8°%°%°%°%°
+%°
+%°%°q+°8°%°%°%°%°%°q+°8°%°%¸ÿÀ°8YYY!!!!!!!!-,°%°%°%°% ° PX!°e°hY+d°%°%°%°%I  c°% cQ± %T[X!!#! c°% ca °S+c°%°%°%°&J° PXeY°& F# F°& F# F°  ° #H° #H  °#H°#H °#H°#H#² #8² 	#8±°Y-,#c#c`d¹@  cPX° 8<Y-,°%°	%°	%°&°v+#° TXY°%°&°w+°%°&°%°&°v+° TXY°w+-,°%°
+%°
+%°&°v+° TXY°%°&°w+°%°&°%°&°v+°w+-,°%°
+%°
+%°&°v+°%°&°w+°%°&°%°&°v+° TXY°w+-,°%°%°%°	&°v+°&°&°%°&°w+°%°&°%°&°v+°w+-,°%°%J°%°%J°%°&J°&°&J°&cca-,±]%`+°&°&°
+%9°%9°
+%°
+%°	%°|+° P°%°%°
+%°|+° PTX°%°%°%°%°
+%°	%Á°%°%°%°%Á°%°%°%¸ÿÿ°v+°%°%°%°
+%°w+°
+%°%°%¸ÿÿ°v+°%°%°
+%°%°w+Y°
+%F°
+%F`°%F°%F`°%°%°%°%°& ° PX!°j°lY+°%°%°	%°	%°	& ° PX!°j°lY+#°
+%F°
+%F`a° c#°%F°%F`a° c±%TXY°
+& °%:°&°&°& :±&TXY°& °%:# #:-,#°TX¹  @ ¸@ ° Y°TX¹  @ ¸@ ° Y°}+-,°TX¹  @ ¸@ ° Y°}+-,°TX¹  @ ¸@ ° Y°}+-,°&°&°&°&°}+-, F# F°
+C°Cc#ba-,°	+°%.°%}Å°%°%°% ° PX!°j°lY+°%°%°% ° PX!°j°lY+°%°%°%°
+%°o+°%°%°& ° PX!°f°hY+°%°%°& ° PX!°f°hY+TX}°%°%Å°%°%Å°&!°&!°&°%°%°&°o+Y± CTX}°%°+°%°+  ia°C#a°`` ia° a °&°&°8a iaa°8!!!!Y-,KR±CSZX# < <!!Y-,#°%°%SX °%X<9Y°`¸ÿéY!!!-,°%G°%GT  °` °a°+-,°%G°%GT# °a# °&  °`°&°+°+-,°CTXKS°&KQZX
+8
+!!Y!!!!Y-,°+XKS°&KQZX
+8
+!!Y!!!!Y-, °CT°#¸ h#x!± C¸ ^#y!°C#°  \X!!!° ¸ MY  #¸ cVX¸ cVX!!!°¸ 0Y!Y°b \X!!!° ¸ Y#°b \X!!!° ¸ Y°a¸ÿ«#!-, °CT°#¸ #x!± C¸ w#y!± C°  \X!!!¸ gY  #¸ cVX¸ cVX°&°[°&°&°&!!!!¸ 8° #Y!Y°&#°b \X\Z#!#!¸ Y°b \X!!#!¸ Y°&°a¸ÿ#!-@ÿ4UHÿGÿFÿDÿDEÿECÿ@6Bÿ@ÿAAÿ<ÿ==ÿ>ÿ?ÿ~;ÿ}9ÿ|:ÿ{8ÿz8Íy7«x7ÿw6ÿv5ÿu3t3^s3ÿr3gq4ÿp46o2ÿn2Ím2rl0rk0ÿj0«i1ÿh1Íg/ÿf,e.ÿd,ÿc-ÿb,=a+ÿ`S#ÿR#4@ÿQ"ÿPÿO!ÿN ÿMÿLÿKJ=IÿGF^FDED@B@A@4?>r>=@=<=:9V4320-10J0\/.,V-Í,U,\+*'&«&$J%$$\#"!«U ÿgUÿ4[=w[4[=w[ENZ4U4UYY4U4UYY9U4
+U4U4 UY
+YY Y	4U4U@
+YY @@¸°T+K¸ÿRK°P[°°%S°°@QZ°° UZ[X±Y BK°SX²  BY±CQX±YB + +++ + + + +++++ + +++ + +++++++++++ ++++++++++++ + ++++++++ ++++ ++++++++++ +++++++++++++++++++ ++++++++++++++++++++++ +++++++++++++ ++++++++++++++   Ü   $   ÿì  ÿì  ÿìþ4ÿî   ÿì   Î Ç ¾ ¾ Ô ¯ ¯  È 
+ ¼ _ÿüT  Â Ã Ð Ö  Ô ° P ¶ÿø ¾ u ¾ ° Õ Ó T  ¸  Ì À  Ö Å µ ¬ · £ ½| ¸ § À Ë å   À È Ó _ · ¾T z  ¥ ° » Ä Ð ×    ° À È Ô Ü P ¡ ­ ´ ¿ â u « ± ¹ ¾ Ç Ì Ð Õ   É Ó Þ üT  ¸ ¾   À Ì  « µ À É Ø £ ª ´ ¼ É|  § ¯ ¶ Á Ì å "Â*JbT²lþ ÿì      0     @jj	r r +2+2/+/+01a3!5!!35!\ÔüP°üPÔÔ°út¾¾útÎ¾¾  -     @	j r r +2+99/+01s!##5!-"Òþ°þ°Ðútàû Z¾¾ ÿÿ -  &&   ÜF  ¶ V +4     0     .Z.rVXX$=\¹×8<ùpe\hqlLJT.'¤IK  Y2WR  
+³ j /+01S'µ\¢\2  Äÿìì  µ j r ++01E"&54632X=WW=>VVW=>VV>=W Äÿìì8   @jr jr ++++01A"&54632"&54632X=WW=>VV>=WW=>VVW=>VV>=WüÜW=>VV>=W Äÿìì   @
+i
+jrr ++++01A3"&54632öÐ
+^=WW=>VVÈÎü2þ$W=>VV>=W  tÿìî    r J;B8E
+
+$>OO$%jN?$rj	j ?+Æ++222+2239+2+2+201A5!667!54676654&#72'6$3""&5463254676654&#72'6$3""&54632RÒüd"\õþRRQQd\Ã×oo@@þnF^¶ô=WW=>VV4RRQQd\Ã×oo@@þnF^¶ô=WW=>VVnººô	r%$j$rj	j ?+Æ+++2+++901A5!667!54676654&#72'6$3""&54632Núü<"ù®RRQQd\Ã×oo@@þnF^¶ô=WW=>VVnººô i  i i  h t t p s : / / s c r i p t s . s i l . o r g / O F L  h t t p s : / / g i t h u b . c o m / m i c r o s o f t / c a s c a d i a - c o d e / b l o b / m a i n / L I C E N S E  s  s  s  s  s  s  s Â    n ä¦¦¦ÈØØ÷ ®®fff f ùçÓùçÎÎêÔêûÎGCGGGAG G|G G Ë Ë        ÷ 	                 û                                ì                  A  0   üåÊÊÊäü÷õ ÿü77ÉÉèèèèýúïø
+ãØÂ«««¥ þ f f :!!à ïïøø *2 0 Ñ                  KßïãØØåï222ßß> >>>ËÂÂÂé$á Â  +  +   ªª2^^^2ªª÷èèè÷ªª	2ÌÌÌî/fffû"22
+// ßÆÆÆß //ïï//	ßåÕËËËóöóßß   ,  ,   ªª8^^^8ªª èèè ªª³³³Ú $MMMçççô // åÆÆÆå // 		 ïï//ô ììÑËáïï /	éÑé Æ9 	ÂÂÂ== Ä½Â à    *  /  ¤\ 
+ æ ÎÎÎ¢ ^^YÎ2ïï222ÎÎ ïïö ï  D ½½å       7Éè fà ï Ë        7Éè3Í fìà ïæ Ë                                Fi¿¦77ÉÉèè   f f/û«óàà  ïï  Ë Ë                ªVèÎ ï/Ñ?        ÷ 	                 û                        ì           +  CC     øðððø ø÷öþû 333 ü
+èè
+
+ û	ÖË½½½ß CCCCC'' ''        ;Åèè ¬ TããKK µ µ  	  	  ¢è¬ ïQQQ^dMEQQQ^dMEBgnPPèèðø
+ ì	 ûüº¤¤ÐöÎ Z 0_^^Tèèèó 9T`T^^,ûÑ¦¦¦Òý-^^^iZ?Í ì îÒÒáXXX+ Ö¨¨¨ã::!%ë×ÖÖÖ	 èóïïïóêçÊÐÌÖÖð":::üÖÖÖÔÎÝ** 0_^^Tèèèó 9T`T^^,ûÑ¦¦¦Òý-^^^iZ?
+âÎÎâ Í ì îÒÒáXXX+ Ö¨¨¨ã::!%ë×ÖÖÖ	 èóïïïóêçÊÐÌÖÖð":::üÖÖÖÔÎÝ **ZìâFJ;;;ÅÅÅâÿ þõè ,;;ñÎ
+Ä»ªöû T Tïï:: ðããã 
+ïïãã**<R\\ µ µ                2                  i  k   3ÿøåè%"úïæææäåæãØØØÛÞå**<R\\ µ µ   1  /   FJ;;;ÅÅÅâÿ þõè ,;;± OñÎ
+Ä»ªöû T Tðããã 
+ïïããïC½**<R\\ µ µ   5  3   !^^^ÕÕÕÉÔàâàèèè¬¢¢+++ì¢¢¢µºÎÕÕÕDDD  ùDDDÛíï&ø&.8¤¤½ 	¤¤½         ^^^, ¢¢ ªÃÅÖèèè®¢¢1bbb
+
+Öë*06 ï!*½½½             $     PÎØ^^^, ¢¢ ªÃÅÖèèè®¢¢1bbb
+
+Öë*06 ï!*½½½                   <  9   !^^^, ¢¢ ªÃÅÖèèèEK 3^^^èèèîù ®¢¢,XXX
+¤Ê ÄÄöúúû!ÖÖÖëü***06  ø êÖÖÖ ïï!**½¹µµµ½ ::9  @  <   !^^^, ¢¢ ªÃÅÖèèèóùì¢¢¢¼âô®¢¢,XXXÊ ÄÄöúþÿF FÖë*06 úï*%ï!*½µ½	û4:8  :                 ý   CCCCCCC  à½½½à  C   ,  ,   Ý *ZZ èõ¥Ð bbb çéïïëçÆå úï 28CC ½½Ã  2  0    â  ôèèèô /ddd/ ÑÑç Ñ .bbb. Ñ ç  ÷ï÷ èÎ 2 ïCà½½ C                   ý  [  @   /ööØØØö000öÜÂÂÂøÿéééééÄÄ??, þÉÉÉâøôêßêö	 1bbb1 ÿðü  ââ^^^ Ù¬¬¬¸ï ç:  ÆÆø :ã½ã	óçºÜ &NNN  <  >    ¢¢¢èÁ§¢¢¢Ó.ZZZ/Ô¢¢¬ «Çâåèèèè â!::ã¨¨¨Ö +XXXáÒÒî ïï***#2,***ûáÆÆÆÞû**405 ú#-KKK/Yj^^^ìË¦¦¦Ïì^^^^jZ<^^^èè  úØXXX* Ü¨¨¨Û  ßïßØÊÐÖñ::ïÖÖÐÉØÖ¤µ $K@  S    EEEÏÏÏë
+
+
+
+EEÏÏ""ââ
+øòýúöÐ§§§
+æ§§§ÄãÌ TT @ `PPPRUD µ ² ² ²  n¢Ñâðÿþ 	ÿø2ø2ã 
+ ñã *\ µ½½½½SSR   0  *   2%¢¢¢Ô .^^^hbG^^^èèèè^^èèÐË   Îï* ÖÊÖÖCCCC22                                                   è          D  @   %]]]\ddèè]2%¢¢¢Ô .^^^hbG^^^èèèè^^èè d *SdÐË  ççÜÎÎ ÎÞïïï*** ëÖÖÖÊÊÌÖÖÖÖÖÂ øåæÂÂCCCCCCC22                           è                ý        ö          X  G   0ü##ìÛÊÊÊäü÷õ ÿü2%¢¢¢Ô .^^^hbG^^^èèèè^^èèúõð ãØÂ«««¥ þÐË   
+
+
+
+<*#Îï* ÖÊÖÖïø 5CCCCCCC22  P  R   Î©ß  Wxxx3ùüüü÷ø 	  èèIVIì¼¼ìJVIea>3**3=_cVVVV ß!öâââçß!!D`j^^^0×¦¦¦Ø2^^^n`F]^^èèîÒÒáXXX+ Ö¨¨¨ã::! F û$ïï!!èóïïïóêæÌÐÖÖÖô':::%ýÖÖÖÔÏÝçÖÖ
+	ü ÛÑµµµÚ	Ø ¤ ¤	Ñï ï/Ñï > >      Vè7ÉèªÄ Ñà ïï/ 5  .  .   ªª
+9^^^9
+ªªØäêèèèêäØªª¼ç444ÎÎÎÚççèô/çæÎÎæç/ïùïï/
+555åå	   8  2   ªªö.^^^.öªªÄÖåèèèåÖÄªªúú¼ç444ÎÎÎÚççèô f f/ îÎÎî /  ï/
+555ÿåå	Ë    2  2   ªª×MMM×ªªºÝëëëÝºªªLLèè¼ç444ÎÎÎÚççèôîîÖÞßßßÞÖîîÖççÖïï//ÉÉ%%%ööö	    @  C   ÒÒ-ÓÎâJJâØ¦ØèØ¦Ø 	Ãç4ÎÎÔïú f íß-ÞôÏ«½½«ÏµÐÐµï  H%%%öö	 Ë   B  A   !ØØìJJJìØØ°ÆÞèèèÞÆ°ªªÍÎFFØØØØ¼ç000ÎÎÎÚççèô2ÎÎ2ûûÐ°½½°¿½üÖ½ï/ï Û		è
+%%%öö	$Ü'           Ý%÷ï/ Ñ5 Üî $       V ª èª3ÍÍ	Ñø!/2ï/Kåå9\                                è^^¢¢3Í ^ ïÎÎ22D ½           '  2ÎÎØØÎ2^2Î¢ÎØØ ØØ¶ JJ ¶"ïïï üüÜÜïïÜÜ$$$$ áÎÎÎá  222  ññ DD- Ò½½½Ò -D          G  F   %ø,22
+
+
+ £-þöþå×ãûþ û +4+*ïï****  þòÕÌÝþöþ *:+ û "ýøÂÂÂ»Âáá	ïáÞááøøøï>E>>>             ØØØìíÌÌÌíõõïï**ÖÖNNN,óÑÑÑ  C  B   --ÒÒÒØõ1ÏÏ P Î ôèô -Î®° °Øù d T"ïïæßßß000$ëë°°øæÎÎÎæøÁÁïþþïßß>>3%øûþ>>>#üááá  >  9   ÏÏ +PPP+ ÍÍööèèèöö¢¢		11ÏÏÏÏ¸Ü***ÖÖÖàÜæ*ÖÖ*þïàÎÎÎàï
+ïþþïïï**ÖÖ!!>>>!õááááá           0  4    è8/ Õ¦Ô üFbbbb ¦*Ö *ï ø ::1*"#	óçÆ½  CCCCÛ&  1  .   ãé÷ *ZZZ, # ôèèèõª¥Ð 0bbbcf*ÖÖ* òïß íçï÷ 28C ½½½Û&                           '  "  ^ö¢ÎÎÛè¢ 0ØØØÖ*
+
+Öéø*6*ï* µµµµ&Û    '  +   þ þóèó±3ZÝ¶*Ö l  	ï*! ÆÆÆ+KKK+	&Û äÉä 7  [  ]   - ^^ ÐÐ ^^ %aoik^F ì÷ììéÝÝì22^^^^èèööüddd=õÎÎÎö ¼âìþ
+
+
+22*ûû2ÎÎ2øïïïø ÖÖ***ÖÖïï ßÓ÷ñçëõìììÖÖÖÖþøüÂÂÂÞô >>>9>ááÞÒÅçæòáá    O  @   ^^ö¢ÎÎÛè¢ '-ÛèììÎ³Î E@  <**:.,.÷ïï***µµ qqgZX Î   H  C   =F
+  è»°âáç øôèòÖïÎ@ tdddg< ðD  ³ ¶ Ù ÜóàßÜæñøôïï÷  !	ïÖýø?þ çÆÆÆÆ 	+::::ÆBÿvÿKÿ?  2  3    Áªµ¢¢¢Þ8^^^ha+¶^^^èèèè^^èèÇÀ 2*ïï*** ëÖÖÎÎßùïï**ÖÖÖÖÖ22222222222  A¦¦¦èèèèûÎ222 ²Äâ±Äá÷2û,5Xj```ÎÎ2` `ïïï÷ @ÿI:::ïÖÎÆÆÆè ÷ïïïø:::ïïøüÿ ááá*>>>:6
+ Îì%ddd%ìÎd dïïïøù åÎÎÎè 222
+­«³¿Æåý CCûòïïóû èÍÍÍÙïïþîØÍÍÍóùïïóû 	þïïDDDDD$öÛÎÎÎ2ßêùÎ2/! á½½½ÉÖúòï          ¦Ü  °°èè  °° 			§§		§§	ïÖ.ï ÑÑÑÑ àààààà   ?  G   Ò ]PF ÄÖø
+çç¥ çÔ¢¢ << ÁââñÎ b ïïïï//øßÍÍÍì#2S:-!òïï*2!!2DDD*ß¹¹¹Âú ÂÂÇ Ç   C  D   !£°Ëèèèÿ6^^^&ñÊÕ èÝöö ¢¢Ë -^^^- Ó¢ö2 d` í"ïï*2/ýçÌÌÌßñ000ïïï *** úôø DDôÚ½½½ÝûD ÂÄ         iQÔìÔ$ <<f f	Î2ïï**ïï ÎÎË Ë   X  F   
+ è-^^ Ô¢¢Ô,^^^,Ô¢¢¢Ôôèìì¢Èì33ìÈ¢ìÍò7^^7òÍø ïèÍÍ33çÍÍÍç333 ÷ï÷ D/ã/ôÙ½½Ùô  B  D   "P5 êèèhro]#hhièèè 6bbb+ûÊ¢¢¢Ú 	 ö   Îæÿ¢¢Ó -^^^4 Ó¢"ïïïïïóþóÖÎÑãïïÖÖÖ ðÐÐÐë444! ë>< à ùü CC#ã¼¼¼è&C         
+		è "bbâ:::ìêååþÿõúÛòòõè # õúÿú.- åå óïïó ÎÎ ß ßßÎ öïïòü÷ï÷		ß! ççïøýï ïèïïïøçççøø ÿÿÿÿÿÿÿ!ÿÿïÞïÿÿ    }  r  $ddzãÏººÏã
+
+Ú¹¹æ2Îï       ØGG&äööß$ddzãÏººÏãïûØ Ó                                    .  0  Äº¬¬üüè¢èê<ÄZÕ¦ø:ø:ï ï ï 2 Î2ä¹¹ßG      w  *' ' õ#*0;;;;;;;;0*K 2K 2	¸Åàó!7H¹¹¹¹ üÿ 6GGGGÎ2ä       ÄºÞÞªªèªèê<Ä  fø:ø:ïßïßï///Î2ä > Â                  r  q   :555:I]hhh7
+ë¿©©
+úèèèåÕÌËËËéé7772*ü DEDDD.ïëÞæø ½·½½½Õïí   I  R    >^j^^^,ûÑ¦¦¦Òý-^^^n_B]^^èè&ÚÚ&*ÖÖ*îÒÒáXXX+ Ö¨¨¨ã::! F ûïï"èóïïïóêçËÐÖÖÖð":::üÖÖÖÔÎÝçÖÖØ!!ØÎ Î
+	ü ÛÑµµµÚ	da^^^- ¢¢¢©èèèèïïïïõøôù  ø///ï÷ ù&æÓ½½½à DDDDßßï!!ï    B  D    B Ò¡¡Ò Î è ¥ ü è1	HbbbòÏÏ1 Ð0 ` ïï".220&!?? ßß!ßßçëö		ÎÆ½½Ù*A ¿  ?  5   111öêÞÞæñö»»» ç111»»»ÄØç@ÿt <bbbbb<@ÿt ¢°°°°Ëñ *ÖÖ*ÝÝÝøüøççøêÝÝÝøÂÂÂÂÂã;;7bbbbXF1ØÏÑÎàØØ	+ÕÕÕû9VVV
+++	÷ëçßÖÖÖÚçí   <ûaèÄ77ÉÉØØèè
+ïïïïàï:Æ àà  Ö**ÖÆÆÎ22 Î                       èèèÐ0Ð0Ð0ääääää               
+ñ;;;ÅÅÅÎâñ ¢°ÿÿ°Ëñïï òååå	;;7ÍååÍç55þ        èèÐ0Ð0ðïðé!éß        Uè«èèÐ0Ð0ßß!!ïïß!é       A  èèû} Ó-ßßßß!!ï!ß!ß        èèèè-Ó }û!ßß!!!ïß!ß !        qqååéé2µûKÎÓ-0ÐÐ0ïï­­ïïïïï!ß!ßßß        ëëëëìì2-ÓÎKûµ0ÐÐ0ïïSSììïß!ß!ßß        1ÏèèÐ0Ð0Ý#ïà ä          3  7    õäèè¦¦ f fÎçïøï2dd Ë Ë           =  <   #hhh# èèè 5P]orhhèèõ 4hhh2 ÍÏ`d 
+¢¢â -^^^- ä¢ ÖÖÖïïïïãÎÖðÖ*ÄÂ ß ôDD½ôD  	  	  ¶è ï5ï9    d  7    * ÖèèèèèAAèÁÁAqqAñ¿¿ñ¾ < ÿ ÿ··Þ III Þ·ÿþÿû¶¶ÝÿFFFÿÝ¶ úáúþ÷å'êòúãÑ ç2éÎþ2èÌ    U  R   9
+àú ñìö/Ü½ UU¹¹è+ÑÑìFºØF ºööïß!ßø!        Î00ÎÆ8r2Î:|QQ|:$ÚÚ$'ÿÿ×Ô¢¦¦¢Ô        :|QQ|:0ÐÐ0t:ÈÎ2Ô¢¦¦¢Ôà  àÙ ïØÊÊÊØïÆÆÕï +:::+ ïÕÆ  çÁ­­­Áç ?SSS?  SS? çÁ­­­Áç ?S   %  =   øòçâßßß   R  +  æããô!ñß && óáÖÖáó!ñßòòôø!ñßÔÔßò ,,! òßÔ!ñßöß
+!êäêûÛíóâ!öß
+Ûíóâ    .  %  ôããñß!ñß!øôò!ñß!ñß
+
+åûôûô
+óôûôû   Y  a   õôðð666 çÊÊÊçõõõöððôõ+ôõ ÿððÆÆæ ::: æÆôôõôððÿ õõ ïÝèß!ï íÖ*éÝõé$ ß!èô#Ýè ï!ß2êÎêéô#Üé!ß é$ô   K   ÆÆø0bbb0øÆûòïòûïà ìÖ*ç? Â     Z  Z   B||Öä#h>>! û èèèA  uej	Ð b ÐFû>fD       % öòõõï ûïð2>, ûóïïïêçéíïï
+%?SSSJC5ßè Cì2*   J  J   'ëëûûûûûûüÿôððïìââÿ ýûûìì öö&&&&'ùùùùùùùùòýßòéáùùû!üÿ êê õõååùóóùùóóù   7  7   ëëûûûûûûçóññóçìì öö  ÿ þ ùùùùùùùùÛ #ÿ Ûÿ # õõåå ó   ó   o  o   9ëëûûûûûûõõ!õõõóûûûëëêêõõõõûûûíéìì öö ìììóõý
+
+
+÷÷÷öööûýþ÷÷9ùùùùùùùù""%åååü!"Íäùùùùãã"" ÑÑÑ!"þþþàÍ õõåå úðððöööõûááûöåååýûû       ëûûûóûì ö  ùùùùñù õ å å   K  N  ëûûûìòòò÷ì÷ú  êì ö 	  øçççì  ùùùùé	òòûéüöùåå õ åØØå  þðððØ! å    G  G   &ëëûûûûûûü øîîîìì öö þý	
+ èèèçæ&ùùùùùùùùÿÿÿ
+òõ%%% õõå åÿþåçêêêõ    W  W   +ëëþþûûÿõ ÷Ûîïøäääëðìñúúúõõ îèèèøýýþõîûú+ùùùùööùù îùüþ êêêèé4ùùùõõ%Äãööå å%
+ ÙÐÎçêêêêòêñö*0       ëþûëþûõ õ ùùöùùùöùö åö å       
+ÿòø4ûîîîöüþ üüüüÿõ ÷Ûîïøäääëðìñúúúû ÿþü òéééêé÷÷ ÷÷îèèèøýýþõîûú?øÿÿÿýþ%%%		úú îùüþ êêêèé4ùùùõõ%Äãó ÿþþñîêêêö ÿ ÷÷%
+ ÙÐÎçêêêêòêñö*0      
+		ûëûóûõ
+ 	éùùñùó å  
+  
+  ZZ ¦¦ÿ Iâââ@<@'âç'à ÙãÏººÏã\¤¤ \ \¤¤\¤ ¤        Aÿÿìì yÏ31ÑÑ1þþ ï%Ýää   	  
+   È8âÄ<	\¤\¤    !    
+	 	â 2*ëÖÎáøêââê Ô,ìÔÞó",Øð&ð    	   9988ÃÃ¤¤\         8 5ã¤¤Ò..Ò        û ì
+ åÄÄö ïØÊÊÊØïÆÆÕï +:::+ ïÕÆ  çÁ­­­Áç ?SSS?  SS? çÁ­­­Áç ?S     	   ÈÈÈÈ==\¤¤         äÿÂÿAÒÒ..\  X  H   Ñ;;;m@  DBÿlÿlÿl¯ùïÑÑñ©©©ÖöDDêêáåff8þììbb4
+
+ñèè<*^^= ìÎ
+ ïïì$ Ü¬¬¬è<Ø Bÿe   @ÿb½½¾\¾àà  àà  ß! S­«øU          \  X    7Aÿ[ÿ[&7N>PfffZF©Ýÿùéçs@
+ùÇ¢¢¢Fìììéé*Ð÷pø¡£ÅÝíyf< 4rphhhCø÷¡±ºÝü 1ááCC1#ßÉÉÉÏÖ úïïïüø	 Ø   o  p   5 ÖÞìûöæû ìñóìö
+RRRèèèßâýéØÝÎìóìÜÄÈâäêçÝÕØ¬¬¬ûïñññûçÖÉÉÉÀ¿ÐÉÉÉÈ¿«¡¡¡û,8666BI@-+666;J]^^^û*ïïï÷ ñàÖèáçêòïïêçãÝÖßÐÎÓÓÓ	 ýöø "****5ç ***=C9:::.* Ø       ÿIµÄ<ú<<00PP 0ÐÐ00ÐÐ0æðõééÎÎ ßßé!!é    ¸     <; :*Ì¢èèèèèFFè¾¾vvvîºººîèèèèèFFè¾¾? Övvvîºººî:Èã ÿ ÿ²Ü NN Ü²ÿþÿû±Ûÿ!KK!ÿÛ± ÿ ÿ²Ü NN Ü²Ì 2ÿþÿû±Ûÿ!KK!ÿÛ±65 5èÖïï*ôðøÛÛÿûêû% üôëøüüôçÖÖçô  !Û¹ëÒ. þêÑê...ëÒÒÒ.@ ßþ .. êÑÑÑê.       77ÉÉ X Xàà   ¶ ¶        Þ Þ 7É7ÉÐ0Ð0Ð0Ð0 ç ç à à ßß!é!é              ü ü7É7ÉCÄ$ýÜþ<&&& Øà  à    4  0   ©åå©   Þ´´è  Þ´´è00ÐÐ00ÐÐ2Îäâ2Îä âv!  .  " ñÞñ" ñÞñ"ðÝÝð""ðÝÝð" !ýý0FFßÏººÏß+O++OO+       " ñÞñ#ñÞÞñ# Û%øA       $G§¬çÆ        TY¹Üæè:        @ÿ~sxØñøß!!çÎ       -ÓìKúµ""ÛÊ.Ò Ø&¾¾        -µ1ÏKìÓ­­Îß*Ö!2        ¿ AìèÍÍøïK$µï     2      ñìììñ ... îÒÒÒî ûû  ØØñ ''' ñØèÎ2÷ï÷øüôç   9  8   üÿ	"7772*ü ÐÐ 11 DEDDD.ïëÞæø ½·½½½Õïí  h  b   A ¯ ¯Ô    ÿÈ          N   h   î      ®   ø   ê   ¤   ¤   Û   *	   +J   G[   H   c   dÜ   |^   }   q   ²   ¡m   ¢¤   ¬   ­Ò   ÆÂ   Çù   Ñª   Òë   ë½   ìê   öe    $®  $¯  $°  $±  $­   X    $² ÷t     X    X    X    X    X    X    X    X    X    X    X 	   X    X    X 
+   X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X     X !   X "   X #   X    X    X %   X $   X '   X &   X    X .   X +   X *   X -   X ,   X 3   X 0   X /   X 2   X 1   X 8   X 5   X 4   X 7   X 6   X =   X :   X 9   X <   X ;   X B   X ?   X >   X A   X @   X G   X D   X C   X F   X E   X L   X I   X H   X K   X J   X Q   X N   X M   X P   X O   X V   X S   X R   X U   X T   X [   X X   X W   X Z   X Y   X `   X ]   X \   X _   X ^   X e   X b   X a   X d   X c   X j   X g   X f   X i   X h   X o   X l   X k   X n   X m   X t   X q   X p   X s   X r   X y   X v   X u   X x   X w   X ~   X {   X z   X }   X |   X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    X    Xh   Xg   X    X    X   $³   X    X    X £   X     X    X ¢   X ¡   X ¨   X ¥   X ¤   X §   X ¦   X ­   X ª   X ©   X ¬   X «   X ²   X ¯   X ®   X ±   X °   X ·   X ´   X ³   X ¶   X µ   X ¼   X ¹   X ¸   X »   X º   X Á   X ¾   X ½   X À   X ¿   X Æ   X Ã   X Â   X Å   X Ä   X Ë   X È   X Ç   X Ê   X É   X Ð   X Í   X Ì   X Ï   X Î   X Õ   X Ò   X Ñ   X Ô   X Ó   X Ú   X ×   X Ö   X Ù   X Ø   X ß   X Ü   X Û   X Þ   X Ý   X ä   X á   X à   X ã   X â   X é   X æ   X å   X è   X ç   X î   X ë   X ê   X í   X ì   X ó   X ð   X ï   X ò   X ñ   X ø   X õ   X ô   X ÷   X ö   X ý   X ú   X ù   X ü   X û   X   X ÿ   X þ   X   X    X   X   X   X   X   X   X	   X   X   X
+   X   X   X   X   X   X   X   X   X   X   X   X   X   X   X   X    X   X   X   X   X%   X"   X!   X$   X#   X*   X'   X&   X    T   T   T 	  T   T   T   T   T   T   T 
+  T   T   T   T   T   T   T   T   T   T   T   T   T   T   T   T   T   T "  T   T   T !  T    T '  T $  T #  T &  T %  T ,  T   T%  T$  T'  T&  T-  T*  T  K '  K *  K   K7  K5  K+  K*  K  F +  F *  F -  F ,  F /  F .  F 1  F 0  F =  F 4  F 3  F 6  F 5  F 8  F 7  F :  F 9  F <  F ;  F H  F ?  F >  F A  F @  F C  F B  F E  F D  F G  F F  F S  F J  F I  F L  F K  F N  F M  F P  F O  F R  F Q  F ^  F U  F T  F W  F V  F Y  F X  F [  F Z  F ]  F \  F a  F ´  F e  F d  F c  F b  F ³  F p  F g  F f  F i  F h  F k  F j  F m  F l  F o  F n  F {  F r  F q  F t  F s  F v  F u  F x  F w  F z  F y  F   F }  F |  F   F ~  F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F   F §  F   F   F    F   F ¢  F ¡  F ¤  F £  F ¦  F ¥  F ²  F ©  F ¨  F «  F ª  F ­  F ¬  F ¯  F ®  F ±  F °  F µ  F?  F ¹  F ¸  F ·  F ¶  F>  F Ä  F »  F º  F ½  F ¼  F ¿  F ¾  F Á  F À  F Ã  F Â  F Ï  F Æ  F Å  F È  F Ç  F Ê  F É  F Ì  F Ë  F Î  F Í  F Ú  F Ñ  F Ð  F Ó  F Ò  F Õ  F Ô  F ×  F Ö  F Ù  F Ø  F å  F Ü  F Û  F Þ  F Ý  F à  F ß  F â  F á  F ä  F ã  F ð  F ç  F æ  F é  F è  F ë  F ê  F í  F ì  F ï  F î  F û  F ò  F ñ  F ô  F ó  F ö  F õ  F ø  F ÷  F ú  F ù  F  F ý  F ü  F ÿ  F þ  F  F   F  F  F  F  F  F  F  F
+  F	  F  F  F  F  F  F  F  F  F  F  F  F  F  F  F  F  F  F'  F  F  F   F  F"  F!  F$  F#  F&  F%  F2  F  < '  < *  <   <+  <*  <-  <,  <7  <0  </  <2  <1  <4  <3  <6  <5  <@  <9  <8  <;  <:  <=  <<  <?  <>  <I  <B  <A  <D  <C  <F  <E  <H  <G  <R  <K  <J  <M  <L  <O  <N  <Q  <P  <[  <T  <S  <V  <U  <X  <W  <Z  <Y  <d  <]  <\  <_  <^  <a  <`  <c  <b  <m  <f  <e  <h  <g  <j  <i  <l  <k  <v  <o  <n  <q  <p  <s  <r  <u  <t  <  <x  <w  <z  <y  <|  <{  <~  <}  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <  <£  <  <  <  <  <   <  <¢  <¡  <¬  <¥  <¤  <§  <¦  <©  <¨  <«  <ª  <µ  <®  <­  <°  <¯  <²  <±  <´  <³  <¸  
+3   <¾  <½  <º  <¹  <¼  <»  
+3   <Å  <À  <¿  <Â  <Á  <Ä  <Ã  <Î  <Ç  <Æ  <É  <È  <Ë  <Ê  <Í  <Ì  <×  <Ð  <Ï  <Ò  <Ñ  <Ô  <Ó  <Ö  <Õ  <à  <Ù  <Ø  <Û  <Ú  <Ý  <Ü  <ß  <Þ  <é  <â  <á  <ä  <ã  <æ  <å  <è  <ç  <ò  <ë  <ê  <í  <ì  <ï  <î  <ñ  <ð  
+3   
+3    <ó m÷    
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3 	  
+3   
+3   
+3 
+  
+3   
+3   
+3   
+3   
+3   
+3   
+3 y  
+3   
+3   
+3   
+3   $Â  
+3   
+3   
+3 x  
+3 !  
+3   
+3   
+3   
+3   
+3    
+3   
+3 *  
+3 #  
+3 "  
+3 %  
+3 $  
+3 '  
+3 &  
+3   
+3 1  
+3 ,  
+3 +  
+3 .  
+3 -  
+3 0  
+3 /  
+3 8  
+3 3  
+3 2  
+3 5  
+3 4  
+3 7  
+3 6  
+3 ?  
+3 :  
+3 9  
+3 <  
+3 ;  
+3 >  
+3 =  
+3 F  
+3 A  
+3 @  
+3 C  
+3 B  
+3 E  
+3 D  
+3 M  
+3 H  
+3 G  
+3 J  
+3 I  
+3 L  
+3 K  
+3 T  
+3 O  
+3 N  
+3 Q  
+3 P  
+3 S  
+3 R  
+3 [  
+3 V  
+3 U  
+3 X  
+3 W  
+3 Z  
+3 Y  
+3 b  
+3 ]  
+3 \  
+3 _  
+3 ^  
+3 a  
+3 `  
+3 i  
+3 d  
+3 c  
+3 f  
+3 e  
+3 h  
+3 g  
+3 p  
+3 k  
+3 j  
+3 m  
+3 l  
+3 o  
+3 n  
+3 w  
+3 r  
+3 q  
+3 t  
+3 s  
+3 v  
+3 u  
+3 z  
+3 ¤  
+3   
+3   
+3 |  
+3 {  
+3 ~  
+3 }  
+3 £  
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3   
+3 ¢  
+3   
+3   
+3   
+3   
+3   
+3   
+3 ¡  
+3    
+3 ¥  
+3 Æ  
+3 «  
+3 ª  
+3 §  
+3 ¦  
+3 ©  
+3 ¨  
+3 Å  
+3 ²  
+3 ­  
+3 ¬  
+3 ¯  
+3 ®  
+3 ±  
+3 °  
+3 »  
+3 ´  
+3 ³  
+3 ¶  
+3 µ  
+3 ¸  
+3 ·  
+3 º  
+3 ¹  
+3 Ä  
+3 ½  
+3 ¼  
+3 ¿  
+3 ¾  
+3 Á  
+3 À  
+3 Ã  
+3 Â  
+3 Ç  
+3  
+3 Í  
+3 Ì  
+3 É  
+3 È  
+3 Ë  
+3 Ê  
+3  
+3 Ô  
+3 Ï  
+3 Î  
+3 Ñ  
+3 Ð  
+3 Ó  
+3 Ò  
+3 Ý  
+3 Ö  
+3 Õ  
+3 Ø  
+3 ×  
+3 Ú  
+3 Ù  
+3 Ü  
+3 Û  
+3 æ  
+3 ß  
+3 Þ  
+3 á  
+3 à  
+3 ã  
+3 â  
+3 å  
+3 ä  
+3 ï  
+3 è  
+3 ç  
+3 ê  
+3 é  
+3 ì  
+3 ë  
+3 î  
+3 í  
+3 ø  
+3 ñ  
+3 ð  
+3 ó  
+3 ò  
+3 õ  
+3 ô  
+3 ÷  
+3 ö  
+3  
+3 ú  
+3 ù  
+3 ü  
+3 û  
+3 þ  
+3 ý  
+3   
+3 ÿ  
+3
+  
+3  
+3  
+3  
+3  
+3  
+3  
+3	  
+3  
+3  
+3  $Ã  
+3  
+3t  
+3  
+3  
+3  
+3  
+3s  
+3  
+3  
+3  
+3  
+3  
+3  
+3  
+3  
+3  
+3  
+3"  
+3  
+3  
+3!  
+3   
+3'  
+3$  
+3#  
+3&  
+3%  
+3,  
+3  + %  + $  + '  + &  + -  + *  +   +'  +5  +/  +,  ++  +.  +-  +4  +1  +0  +3  +2  +7  +[  +;  +:  +9  +8  +Z  +@  +=  +<  +?  +>  +E  +B  +A  +D  +C  +J  +G  +F  +I  +H  +O  +L  +K  +N  +M  +T  +Q  +P  +S  +R  +Y  +V  +U  +X  +W  +\  +]  +^  $Ç  +_  +Ä  +c  +b  +a  +`  +Ã  +h  +e  +d  +g  +f  +m  +j  +i  +l  +k  +r  +o  +n  +q  +p  +w  +t  +s  +v  +u  +|  +y  +x  +{  +z  +  +~  +}  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +¤  +¡  +   +£  +¢  +©  +¦  +¥  +¨  +§  +®  +«  +ª  +­  +¬  +³  +°  +¯  +²  +±  +¸  +µ  +´  +·  +¶  +½  +º  +¹  +¼  +»  +Â  +¿  +¾  +Á  +À  +Å  +î  +É  +È  +Ç  +Æ  +í  +Î  +Ë  +Ê  +Í  +Ì  +Ó  +Ð  +Ï  +Ò  +Ñ  +Ø  +Õ  +Ô  +×  +Ö  +Ý  +Ú  +Ù  +Ü  +Û  +â  +ß  +Þ  +á  +à  +ç  +ä  +ã  +æ  +å  +ì  +é  +è  +ë  +ê  +ï  $ =  +ó  +ò  +ñ  +ð  $ <  $   $   $       $   $   $ 	  $   $   $   $   $   $   $ 
+  $   $   $   $   $   $   $   $   $   $   $   $   $   $   $   $   $   $ "  $   $   $ !  $    $ '  $ $  $ #  $ &  $ %  $ ,  $   $'  $*  $

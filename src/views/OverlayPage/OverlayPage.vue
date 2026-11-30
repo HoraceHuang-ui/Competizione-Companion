@@ -16,6 +16,7 @@ import {
 import { useStore } from '@/store'
 import { translate } from '@/i18n'
 import { getWidget, OVERLAY_WIDGETS } from '@/overlay/registry'
+import { redlineFor, redlineMap, setRedline } from '@/overlay/rpmRedline'
 import { fillTelemetryPreview } from '@/overlay/telemetry'
 import { clampOpacity, forcedSettingsOf } from '@/overlay/fullscreen'
 
@@ -355,11 +356,20 @@ const rpmCarKey = computed(() => {
 const rpmRedlineByCar = computed<Record<string, number>>(
   () => ((previewItem.value.props as { redlineByCar?: Record<string, number> } | undefined)?.redlineByCar ?? {}),
 )
+
+// 用已有 props 初始化共享真源（老用户已在 props 里配过的红线不能丢）
+watch(
+  rpmRedlineByCar,
+  bag => {
+    for (const [model, rpm] of Object.entries(bag)) {
+      if (redlineMap.value[model] == null) setRedline(model, rpm)
+    }
+  },
+  { immediate: true, deep: true },
+)
 /** 当前选中车的红线（没配过 = 8000） */
-const rpmRedline = computed(() => {
-  const v = Number(rpmRedlineByCar.value[rpmCarKey.value])
-  return Number.isFinite(v) && v > 0 ? v : 8000
-})
+/** 当前车型的红线：读**共享真源**（这样选转速还是选仪表，显示的是同一个值）*/
+const rpmRedline = computed(() => redlineFor(rpmCarKey.value))
 /** 写回：合并进 props.redlineByCar 后下发（主进程 applyPatch 会做浅合并） */
 // ---------------- 「Delta 条」的显示数据（整圈 / Sector） ----------------
 /** ChipSelect 的选项值；标签走 i18n */
@@ -482,6 +492,8 @@ async function applyRedline(next: number) {
   const self = item.value
   const value = Math.round(next)
   if (!rpmCarKey.value || !Number.isFinite(value)) return
+  // 同时写入共享真源：仪表与转速窗都读这一份（跨窗口靠 storage 事件同步）
+  setRedline(rpmCarKey.value, value)
   const bag = { ...rpmRedlineByCar.value, [rpmCarKey.value]: value }
   // 预览立即反映
   ;(previewItem.value.props as Record<string, unknown>) = {

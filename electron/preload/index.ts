@@ -259,7 +259,9 @@ contextBridge.exposeInMainWorld('overlay', {
       ipcRenderer.off('overlay:hover', listener)
     }
   },
-  // ACC 遥测数据流（~30Hz），见 electron/main/telemetry.ts
+  // ACC 遥测数据流，见 electron/main/telemetry.ts：
+  // `telemetry:data` 只带变了的字段（增量，~30Hz），排行榜走独立的 `telemetry:leaderboard`；
+  // 订阅好之后调一次 requestTelemetrySync() 拿全量，此后只收增量
   onTelemetry: (callback: (data: any) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: any) => {
       callback(data)
@@ -268,6 +270,18 @@ contextBridge.exposeInMainWorld('overlay', {
     return () => {
       ipcRenderer.off('telemetry:data', listener)
     }
+  },
+  onLeaderboard: (callback: (rows: any[]) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, rows: any[]) => {
+      callback(rows)
+    }
+    ipcRenderer.on('telemetry:leaderboard', listener)
+    return () => {
+      ipcRenderer.off('telemetry:leaderboard', listener)
+    }
+  },
+  requestTelemetrySync: () => {
+    ipcRenderer.send('telemetry:sync')
   },
   onState: (callback: (state: any) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: any) => {

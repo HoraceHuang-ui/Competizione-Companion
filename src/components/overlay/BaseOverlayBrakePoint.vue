@@ -28,6 +28,7 @@ import {
   recordLap,
   type BrakeStore,
 } from '@/overlay/brakePoint'
+import { brakeStore } from '@/overlay/brakeRecorder'
 import { beepShort, disposeBeep, startContinuousBeep, stopContinuousBeep } from '@/overlay/beep'
 
 defineOptions({ inheritAttrs: false })
@@ -69,7 +70,8 @@ function loadMirror(): BrakeStore {
 }
 
 /** 全部历史记录（键 = 赛道id|车型）*/
-const records = ref<BrakeStore>({})
+// 记录表由 brakeRecorder 统一维护（组件只读）：采集/落盘都在那边
+const records = brakeStore
 
 /** 当前（赛道 + 车型）组合的键；以及该组合的历史记录（没有 → null）*/
 const key = computed(() => brakeKey(tm.trackId, tm.carModel))
@@ -116,106 +118,17 @@ const rootStyle = computed(() => ({
 // ---------------------------------------------------------------------------
 // 记录：本圈第一次踩刹车的位置 + 该圈圈速（无效圈 / 出站圈不记）
 // ---------------------------------------------------------------------------
-/** 本圈已经记下的刹车点（赛道进度）*/
-const lapPoints = ref<number[]>([])
-/** 上一帧的刹车开度，用来识别"从没踩到踩下"这个跳变 */
-let prevBrake = 0
-/** 两点之间至少要隔多少（赛道进度），防止点刹/ABS 把一条刹车区拆成多个点 */
-const minGapSpline = computed(() => {
-  const total = tm.trackMeters
-  if (total == null || !Number.isFinite(total) || total <= 0) return 0
-  return MIN_POINT_GAP_M / total
-})
 
-/** 下一圈是不是出站圈（从维修区回到赛道后的那一圈，不记录）*/
-const nextLapIsOut = ref(false)
 /**
  * 本圈是否被标记无效（**整圈累计**）。
  * 不能在"过线那一刻"直接读 isValidLap —— 那时它可能已经指向刚起步的新一圈（值为 0），
  * 会把刚跑完的有效圈误判成无效（踩过）。起步 3 秒内也不采信，避开过线瞬间抖动。
  */
-const lapInvalid = ref(false)
 let unsubSample: (() => void) | undefined
 
 // 本圈期间是否真的进过**维修区车道**（carLocation === 2）：
 // 3=入口、4=出口这两个区域在赛道上开着也会经过，不能算进站，
 // 否则每路过一次就把下一圈当成出站圈丢掉（踩过）。
-let wasInPitLane = false
-watch(
-  () => tm.carLocation,
-  loc => {
-    if (loc == null) return
-    if (loc === 2) {
-      wasInPitLane = true
-      return
-    }
-    // 从维修区车道回到赛道 → 接下来跑完的这圈是出站圈
-    if (loc === 1 && wasInPitLane) {
-      nextLapIsOut.value = true
-      wasInPitLane = false
-    }
-  },
-  { immediate: true },
-)
-
-watch(
-  () => tm.brake,
-  brake => {
-    const prev = prevBrake
-    prevBrake = brake
-    // 只在"踩下的那一瞬"记点，不是每帧都记
-    if (!(brake > BRAKE_ON_THRESHOLD)) return
-    if (prev > BRAKE_ON_THRESHOLD) return
-    // 只有"明确在维修区/站内"才跳过；carLocation 来自广播，可能整场都是 null，
-    // 不能要求它必须等于 1（踩过：新代码因此一圈都记不到，旧代码没这个判断所以能记）
-    if (tm.carLocation != null && tm.carLocation >= 2) return
-    const spline = tm.splinePosition
-    if (spline == null || !Number.isFinite(spline)) return
-    const list = lapPoints.value
-    const last = list.length > 0 ? list[list.length - 1] : null
-    if (last != null && Math.abs(spline - last) < minGapSpline.value) return
-    lapPoints.value = [...list, spline]
-  },
-)
-
-/** 一圈结束：合格就上报（主进程只在更快时覆盖）*/
-async function commitLap(lapMs: number | null, points: number[]) {
-  const k = key.value
-  if (k == null || lapMs == null || points.length === 0) return
-  const api = bridge()
-  if (api) {
-    try {
-      // ⚠️ 必须传**普通数组副本**：points 来自 lapPoints.value（Vue 的响应式数组 = Proxy），
-      // 而 Electron 的 IPC 用结构化克隆传参 —— Proxy 会抛 "An object could not be cloned"，
-      // 表现就是"界面一切正常、主进程永远收不到"。踩过。
-      await api.invoke('brakePoints:record', k, lapMs, [...points])
-    } catch (err) {
-      /* 主进程没起来：本地照样更新，别让用户白跑一圈 */
-    }
-  }
-  const next = recordLap(records.value, k, lapMs, points)
-  if (next !== records.value) {
-    records.value = next
-    saveMirror(next)
-  }
-}
-
-watch(
-  () => tm.completedLaps,
-  (v, old) => {
-    if (v == null || old == null || v <= old) return
-    const points = lapPoints.value
-    const lapMs = tm.iLastTime
-    const valid = !lapInvalid.value
-    const isOut = nextLapIsOut.value
-    // 结算完就清空，新一圈从头开始
-    lapPoints.value = []
-    lapInvalid.value = false
-    nextLapIsOut.value = false
-    if (!valid || isOut) return
-    void commitLap(lapMs, points)
-  },
-)
 
 // ---------------------------------------------------------------------------
 // BRAKE NOW 保持期：进入 brake 相位开始计时；刹车踏板 < 10% 立刻结束

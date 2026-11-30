@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { translate } from '@/i18n'
 import { getWidget } from './registry'
 import { OVERLAY_ITEMS_KEY } from './overlayItems'
+import { startBrakeRecorder } from './brakeRecorder'
+import { snapGuideOn } from './snapGuide'
 import type { OverlayItem, RenderOverlayPayload } from './types'
 
 // ---------------------------------------------------------------------------
@@ -84,6 +86,8 @@ function onBusy(item: OverlayItem, busy: boolean) {
 }
 
 onMounted(() => {
+  // 刹车点采集：挂在覆盖层根组件上，与「刹车点」组件是否启用无关（方案 B）
+  startBrakeRecorder()
   unsubRender = window.overlay?.onRender(payload => {
     apply(payload as RenderOverlayPayload)
   })
@@ -102,6 +106,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="cc-overlay-canvas">
+    <!-- 拖动吸附时的屏幕中线（贯穿全高，灰色虚线；不吃鼠标事件）-->
+    <div v-if="snapGuideOn" class="snap-guide"></div>
     <component
       v-for="row in renderList"
       :key="row.item.id"
@@ -138,5 +144,17 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+}
+/* 屏幕中线指示：贯穿全高的灰色虚线 */
+.snap-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0;
+  border-left: 1px dashed #9ca3af;
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 9999;
 }
 </style>

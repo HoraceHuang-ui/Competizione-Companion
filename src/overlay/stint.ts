@@ -21,6 +21,14 @@ export interface StintInput {
   laps: number
   /** 距离上一帧的毫秒数（由调用方给；第一帧给 0） */
   dtMs: number
+  /**
+   * Graphic `DriverStintTimeLeft`（ms，"本 stint 还能开多久"）。
+   * **回升 = 进过站 / 换了新 stint** → 用它来切段（比进站计数更可靠）。
+   * 无效值（-1000 哨兵、> 8 小时）请传 null。
+   */
+  stintTimeLeftMs?: number | null
+  /** 车所在地点（Graphic carLocation：1 = 赛道，2 = 维修区）；仅作切段辅助 */
+  carLocation?: number | null
 }
 
 export interface StintState {
@@ -32,13 +40,17 @@ export interface StintState {
   lastLaps: number
   /** 是否已经对齐过基线（第一帧只对齐，不计时也不计圈 —— 否则会把进游戏前跑的圈算进来） */
   started: boolean
+  /** 上一帧的 stint 剩余时长（用于检测"回升"）*/
+  lastStintLeft: number | null
+  /** 距离上次在维修区已过去的毫秒数（辅助判据：进站前后放宽阈值）*/
+  sincePitMs: number
 }
 
 /** 两帧间隔超过这个值就算断流（暂停/回菜单），不计入驾驶时长 */
 export const STINT_GAP_MS = 1500
 
 export function createStintState(): StintState {
-  return { timeMs: 0, laps: 0, lastLaps: 0, started: false }
+  return { timeMs: 0, laps: 0, lastLaps: 0, started: false, lastStintLeft: null, sincePitMs: 0 }
 }
 
 /**
@@ -48,14 +60,44 @@ export function advanceStint(state: StintState, input: StintInput): StintState {
   const gap = Number.isFinite(input.dtMs) && input.dtMs > 0 ? input.dtMs : 0
   const disconnected = gap > STINT_GAP_MS
 
+  // 进站辅助：记录"距离上次在维修区过了多久"
+  const inPit = input.carLocation === 2
+  const sincePitMs = inPit ? 0 : state.sincePitMs + gap
+
+  // **stint 剩余时长回升 = 新 stint**（用户要求的主判据，比进站计数可靠）
+  //   · 正常驾驶时它单调递减；进站换人/重置后会跳回更大的值
+  //   · 阈值：进站刚发生过（2 分钟内）放宽到 2s，否则 5s，避免抖动误切
+  const left =
+    input.stintTimeLeftMs != null &&
+    Number.isFinite(input.stintTimeLeftMs) &&
+    input.stintTimeLeftMs > 0 &&
+    input.stintTimeLeftMs <= 8 * 60 * 60 * 1000
+      ? (input.stintTimeLeftMs as number)
+      : null
+  const lastLeft = state.lastStintLeft
+  if (left != null && lastLeft != null) {
+    const rise = left - lastLeft
+    const threshold = sincePitMs <= 120_000 ? 2000 : 5000
+    if (rise >= threshold) {
+      return {
+        timeMs: 0,
+        laps: 0,
+        lastLaps: input.laps,
+        started: true,
+        lastStintLeft: left,
+        sincePitMs,
+      }
+    }
+  }
+
   // 圈数倒退 = 新赛节/重置 → 整段重来（基线对齐到新圈数，但这段 stint 从 0 起算）
   if (input.laps < state.lastLaps) {
-    return { timeMs: 0, laps: 0, lastLaps: input.laps, started: true }
+    return { timeMs: 0, laps: 0, lastLaps: input.laps, started: true, lastStintLeft: left, sincePitMs }
   }
 
   // 第一帧：只把基线对齐到当前圈数（不把"进游戏前跑的圈/时间"算成本段 stint）
   if (!state.started) {
-    return { timeMs: 0, laps: 0, lastLaps: input.laps, started: true }
+    return { timeMs: 0, laps: 0, lastLaps: input.laps, started: true, lastStintLeft: left, sincePitMs }
   }
 
   const next: StintState = {
@@ -64,6 +106,8 @@ export function advanceStint(state: StintState, input: StintInput): StintState {
     laps: state.laps,
     lastLaps: input.laps,
     started: true,
+    lastStintLeft: left ?? state.lastStintLeft,
+    sincePitMs,
   }
   if (input.laps > state.lastLaps) {
     next.laps = state.laps + (input.laps - state.lastLaps)

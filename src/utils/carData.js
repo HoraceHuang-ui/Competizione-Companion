@@ -24,6 +24,7 @@ const data = {
       brakeBiasMin: 57,
       rideHeightMinFront: 55,
       rideHeightMinRear: 55,
+      redRpm: 7600,
     },
     amr_v8_vantage_gt3: {
       id: 20,
@@ -43,6 +44,7 @@ const data = {
       brakeBiasMin: 57,
       rideHeightMinFront: 55,
       rideHeightMinRear: 55,
+      redRpm: 7000,
     },
     audi_r8_lms: {
       id: 3,
@@ -61,6 +63,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 7900,
     },
     audi_r8_lms_evo: {
       id: 19,
@@ -79,6 +82,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 7900,
     },
     audi_r8_lms_evo_ii: {
       id: 31,
@@ -98,6 +102,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 7900,
     },
     bentley_continental_gt3_2016: {
       id: 11,
@@ -122,6 +127,7 @@ const data = {
       brakeBiasMin: 57,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 7000,
     },
     bentley_continental_gt3_2018: {
       id: 8,
@@ -147,6 +153,7 @@ const data = {
       brakeBiasMin: 57,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 7000,
     },
     bmw_m4_gt3: {
       id: 30,
@@ -166,6 +173,7 @@ const data = {
       brakeBiasMin: 48.5,
       rideHeightMinFront: 50,
       rideHeightMinRear: 50,
+      redRpm: 6800,
     },
     bmw_m6_gt3: {
       id: 7,
@@ -184,6 +192,7 @@ const data = {
       brakeBiasMin: 47.5,
       rideHeightMinFront: 52,
       rideHeightMinRear: 52,
+      redRpm: 6300,
     },
     ferrari_296_gt3: {
       id: 32,
@@ -209,6 +218,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 50,
       rideHeightMinRear: 50,
+      redRpm: 7200,
     },
     ferrari_488_gt3: {
       id: 2,
@@ -227,6 +237,7 @@ const data = {
       brakeBiasMin: 47,
       rideHeightMinFront: 55,
       rideHeightMinRear: 55,
+      redRpm: 7100,
     },
     ferrari_488_gt3_evo: {
       id: 24,
@@ -245,6 +256,7 @@ const data = {
       brakeBiasMin: 47,
       rideHeightMinFront: 55,
       rideHeightMinRear: 55,
+      redRpm: 7100,
     },
     ford_mustang_gt3: {
       id: 36,
@@ -270,6 +282,7 @@ const data = {
       brakeBiasMin: 48.5,
       rideHeightMinFront: 50,
       rideHeightMinRear: 50,
+      redRpm: 8150,
     },
     honda_nsx_gt3: {
       id: 17,
@@ -288,6 +301,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 7100,
     },
     honda_nsx_gt3_evo: {
       id: 21,
@@ -313,6 +327,7 @@ const data = {
       brakeBiasMin: 44,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 7000,
     },
     jaguar_g3: {
       id: 14,
@@ -337,6 +352,7 @@ const data = {
       brakeBiasMin: 57,
       rideHeightMinFront: 60,
       rideHeightMinRear: 60,
+      redRpm: 8100,
     },
     lamborghini_gallardo_rex: {
       id: 13,
@@ -358,6 +374,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 8200,
     },
     lamborghini_huracan_gt3: {
       id: 4,
@@ -376,6 +393,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 7900,
     },
     lamborghini_huracan_gt3_evo: {
       id: 16,
@@ -394,6 +412,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 7900,
     },
     lamborghini_huracan_gt3_evo2: {
       id: 33,
@@ -413,6 +432,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 54,
       rideHeightMinRear: 54,
+      redRpm: 7900,
     },
     lexus_rc_f_gt3: {
       id: 15,
@@ -432,6 +452,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 50,
       rideHeightMinRear: 65,
+      redRpm: 7250,
     },
     mclaren_650s_gt3: {
       id: 5,
@@ -450,6 +471,7 @@ const data = {
       brakeBiasMin: 47,
       rideHeightMinFront: 56,
       rideHeightMinRear: 56,
+      redRpm: 7000,
     },
     mclaren_720s_gt3: {
       id: 22,
@@ -468,6 +490,7 @@ const data = {
       brakeBiasMin: 47,
       rideHeightMinFront: 50,
       rideHeightMinRear: 64,
+      redRpm: 7400,
     },
     mclaren_720s_gt3_evo: {
       id: 35,
@@ -487,6 +510,7 @@ const data = {
       brakeBiasMin: 47,
       rideHeightMinFront: 50,
       rideHeightMinRear: 64,
+      redRpm: 7300,
     },
     mercedes_amg_gt3: {
       id: 1,
@@ -505,6 +529,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 42,
       rideHeightMinRear: 67,
+      redRpm: 7100,
     },
     mercedes_amg_gt3_evo: {
       id: 25,
@@ -524,6 +549,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 50,
       rideHeightMinRear: 67,
+      redRpm: 7100,
     },
     nissan_gt_r_gt3_2017: {
       id: 10,
@@ -542,6 +568,7 @@ const data = {
       brakeBiasMin: 47.5,
       rideHeightMinFront: 55,
       rideHeightMinRear: 55,
+      redRpm: 7200,
     },
     nissan_gt_r_gt3_2018: {
       id: 6,
@@ -561,6 +588,7 @@ const data = {
       brakeBiasMin: 47.5,
       rideHeightMinFront: 55,
       rideHeightMinRear: 55,
+      redRpm: 7000,
     },
     porsche_991_gt3_r: {
       id: 0,
@@ -579,6 +607,7 @@ const data = {
       brakeBiasMin: 43,
       rideHeightMinFront: 60,
       rideHeightMinRear: 60,
+      redRpm: 9000,
     },
     porsche_991ii_gt3_r: {
       id: 23,
@@ -597,6 +626,7 @@ const data = {
       brakeBiasMin: 43,
       rideHeightMinFront: 53,
       rideHeightMinRear: 55,
+      redRpm: 9000,
     },
     porsche_992_gt3_r: {
       id: 34,
@@ -616,6 +646,7 @@ const data = {
       brakeBiasMin: 43,
       rideHeightMinFront: 53,
       rideHeightMinRear: 55,
+      redRpm: 9000,
     },
   },
 
@@ -637,6 +668,7 @@ const data = {
       brakeBiasMin: 45,
       rideHeightMinFront: 95,
       rideHeightMinRear: 85,
+      redRpm: 6300,
     },
     amr_v8_vantage_gt4: {
       id: 51,
@@ -654,6 +686,7 @@ const data = {
       brakeBiasMin: 45,
       rideHeightMinFront: 98,
       rideHeightMinRear: 102,
+      redRpm: 6800,
     },
     audi_r8_gt4: {
       id: 52,
@@ -671,6 +704,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 105,
       rideHeightMinRear: 107,
+      redRpm: 8400,
     },
     bmw_m4_gt4: {
       id: 53,
@@ -688,6 +722,7 @@ const data = {
       brakeBiasMin: 49,
       rideHeightMinFront: 80,
       rideHeightMinRear: 75,
+      redRpm: 7000,
     },
     chevrolet_camaro_gt4r: {
       id: 55,
@@ -705,6 +740,7 @@ const data = {
       brakeBiasMin: 47,
       rideHeightMinFront: 115,
       rideHeightMinRear: 123,
+      redRpm: 7000,
     },
     ginetta_g55_gt4: {
       id: 56,
@@ -722,6 +758,7 @@ const data = {
       brakeBiasMin: 46,
       rideHeightMinFront: 75,
       rideHeightMinRear: 76,
+      redRpm: 7000,
     },
     ktm_xbow_gt4: {
       id: 57,
@@ -739,6 +776,7 @@ const data = {
       brakeBiasMin: 44,
       rideHeightMinFront: 110,
       rideHeightMinRear: 110,
+      redRpm: 6300,
     },
     maserati_mc_gt4: {
       id: 58,
@@ -756,6 +794,7 @@ const data = {
       brakeBiasMin: 49,
       rideHeightMinFront: 80,
       rideHeightMinRear: 105,
+      redRpm: 6800,
     },
     mclaren_570s_gt4: {
       id: 59,
@@ -773,6 +812,7 @@ const data = {
       brakeBiasMin: 60,
       rideHeightMinFront: 95,
       rideHeightMinRear: 95,
+      redRpm: 7400,
     },
     mercedes_amg_gt4: {
       id: 60,
@@ -787,6 +827,7 @@ const data = {
       brakeBiasMin: 51,
       rideHeightMinFront: 103,
       rideHeightMinRear: 101,
+      redRpm: 6800,
     },
     porsche_718_cayman_gt4_mr: {
       id: 61,
@@ -804,6 +845,7 @@ const data = {
       brakeBiasMin: 45,
       rideHeightMinFront: 106,
       rideHeightMinRear: 94,
+      redRpm: 7600,
     },
   },
 
@@ -824,6 +866,7 @@ const data = {
       brakeBiasMin: 51,
       rideHeightMinFront: 59,
       rideHeightMinRear: 103,
+      redRpm: 7100,
     },
     lamborghini_huracan_st_evo2: {
       name: 'Lamborghini Huracan ST EVO2',
@@ -840,6 +883,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 65,
       rideHeightMinRear: 65,
+      redRpm: 7900,
     },
     porsche_992_gt3_cup: {
       name: 'Porsche 992 GT3 Cup',
@@ -853,6 +897,7 @@ const data = {
       brakeBiasMin: 50,
       rideHeightMinFront: 72,
       rideHeightMinRear: 106,
+      redRpm: 8300,
     },
   },
 
@@ -873,6 +918,7 @@ const data = {
       brakeBiasMin: 56,
       rideHeightMinFront: 125,
       rideHeightMinRear: 125,
+      redRpm: 7000,
     },
   },
   // GT2（2026-10 由用户实测的 [car data mark] 日志补全：model 名 + 广播 modelType id）
@@ -885,36 +931,48 @@ const data = {
       name: 'Audi R8 LMS GT2',
       shortName: 'R8 LMS GT2',
       manufacturer: 'audi',
+      brakeBiasMin: 50,
+      redRpm: 8400,
     },
     ktm_xbow_gt2: {
       id: 82,
       name: 'KTM X-Bow GT2',
       shortName: 'X-Bow GT2',
       manufacturer: 'ktm',
+      brakeBiasMin: 44,
+      redRpm: 7100,
     },
     maserati_mc20_gt2: {
       id: 83,
       name: 'Maserati MC20 GT2',
       shortName: 'MC20 GT2',
       manufacturer: 'maserati',
+      brakeBiasMin: 55,
+      redRpm: 7700,
     },
     mercedes_amg_gt2: {
       id: 84,
       name: 'Mercedes-AMG GT2',
       shortName: 'AMG GT2',
       manufacturer: 'amg',
+      brakeBiasMin: 55,
+      redRpm: 7000,
     },
     porsche_991_gt2_rs_mr: {
       id: 85,
       name: 'Porsche 991 GT2 RS MR',
       shortName: '991 GT2 RS MR',
       manufacturer: 'porsche',
+      brakeBiasMin: 50,
+      redRpm: 7100,
     },
     porsche_935: {
       id: 86,
       name: 'Porsche 935',
       shortName: '935',
       manufacturer: 'porsche',
+      brakeBiasMin: 50,
+      redRpm: 7100,
     },
   },
 }

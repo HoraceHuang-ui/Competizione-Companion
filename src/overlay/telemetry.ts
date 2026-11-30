@@ -5,8 +5,9 @@ import { reactive } from 'vue'
 //
 // 📌 字段来源与偏移：见仓库根目录 ACC-遥测数据参考.md（加字段要改的 4 处也写在里面）
 //
-// 数据由主进程按 ~30Hz 广播（electron/main/telemetry.ts），这里做两件事：
-//   1. 维护一份响应式快照，组件用 useTelemetry() 直接读；
+// 数据由主进程按 ~30Hz 推送（electron/main/telemetry.ts）：只推变了的字段（增量），
+// 排行榜走独立通道；本模块订阅后先要一次全量。这里做两件事：
+//   1. 维护一份响应式快照（按值合并增量），组件用 useTelemetry() 直接读；
 //   2. 提供 onTelemetrySample() 给需要「每一个样本」的消费者（比如曲线图，
 //      它不能走 Vue 的批处理，否则会丢样本）。
 //
@@ -287,22 +288,44 @@ const state = reactive<TelemetryState>({
 })
 
 import { setRafFactor } from './raf'
+import { sameValue } from './sameValue'
 
 const sampleListeners = new Set<(snapshot: TelemetryState) => void>()
 let started = false
 
+/**
+ * 按值合并：主进程只推"变了的字段"（增量），但全量同步时会整份再来一遍 ——
+ * 值没变的字段（尤其是数组/对象，每次都是新引用）就不写回 reactive，免得白白触发组件重算。
+ */
+function applyPatch(patch: Partial<TelemetryState>) {
+  const target = state as unknown as Record<string, unknown>
+  const source = patch as Record<string, unknown>
+  for (const key in source) {
+    const next = source[key]
+    if (sameValue(target[key], next)) continue
+    target[key] = next
+  }
+}
+
 function ensureStarted() {
   if (started) return
   started = true
-  window.overlay?.onTelemetry(snapshot => {
-    if (!snapshot) return
+  const api = window.overlay
+  if (!api) return
+  // 主进程只推增量（telemetry:data）+ 独立的排行榜通道；订阅好之后请求一次全量
+  api.onTelemetry(patch => {
+    if (!patch) return
     // 遥测停更时主进程不再推空快照（界面保持最后一帧）；这里再把 active:false 的
     // 快照也挡掉，万一有旧版本/异常路径推来空值，也不会把组件打回占位符。
-    if (snapshot.active === false) return
-    Object.assign(state, snapshot)
-    setRafFactor((snapshot as { smoothness?: number }).smoothness ?? 0.5)
-  for (const listener of sampleListeners) listener(state)
+    if (patch.active === false) return
+    applyPatch(patch)
+    if (patch.smoothness != null) setRafFactor(patch.smoothness)
+    for (const listener of sampleListeners) listener(state)
   })
+  api.onLeaderboard?.(rows => {
+    if (Array.isArray(rows)) state.leaderboard = rows
+  })
+  api.requestTelemetrySync?.()
 }
 
 /** 组件里用：const tm = useTelemetry() */
@@ -511,4 +534,11 @@ export function fillTelemetryPreview() {
   state.brake = TELEMETRY_PREVIEW.brake
   state.tc = TELEMETRY_PREVIEW.tc
   state.abs = TELEMETRY_PREVIEW.abs
+}
+
+
+// 刹车点采集搬到渲染进程根（方案 B）：与「刹车点」组件是否启用无关。
+// 动态 import 避免 telemetry ↔ brakeRecorder 循环依赖。
+if (typeof window !== 'undefined') {
+  void import('./brakeRecorder').then(mod => mod.startBrakeRecorder())
 }

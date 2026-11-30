@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { watch, computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { onTelemetrySample, useTelemetry } from '@/overlay/telemetry'
@@ -232,7 +232,8 @@ const brakeCompoundText = computed(() => {
 // 不使用、实测恒 0），所以按用户口径盯胎压本身：瞬时掉 ≥0.01 psi 记一次冲击，
 // 累计值展示在轮胎矩形旁；暂停（数据断流）后的跳变不计入，任一轮胎变化 >1.00 psi
 // 就整体清零。检测逻辑在 @/overlay/tyreImpact.ts（纯逻辑，带单测）。
-const impactDetector = new TyreImpactDetector()
+// minDrop 0.02 psi：低于此幅度的下跌不计入（用户设定，默认值是 0.01）
+const impactDetector = new TyreImpactDetector({ minDrop: 0.02, windowMs: 100 })
 /** 每个轮胎累计掉掉的胎压（psi），黄色两位小数展示 */
 const impactLost = ref<number[]>([0, 0, 0, 0])
 /** 渐变进度：0 = 刚命中（全红），1 = 已回到原色 */
@@ -260,6 +261,25 @@ const pressureColor = (index: number) =>
   mixRgb(IMPACT_COLOR, PRESSURE_COLOR, impactProgress.value[index])
 /** 累计掉压：形如 0.05（初始 0.00） */
 const impactText = computed(() => impactLost.value.map(v => v.toFixed(2)))
+
+/**
+ * **换胎后重置**受冲击掉胎压检测（用户反馈：换胎瞬间压力跳变会误触发"掉胎压"）。
+ * 判据 = 胎号变化（正中央 DRY 后面那个数字，Graphic `currentTyreSet`）。
+ * 雨胎的胎号恒为 0（游戏行为），所以只比较"两个值都有效且不同"的情况。
+ */
+watch(
+  () => tm.tyreSet,
+  (v, old) => {
+    if (v == null || old == null || v === old) return
+    impactDetector.reset()
+    // 顺便清掉视觉残留（红色覆盖 + 掉压数值）
+    for (let i = 0; i < 4; i++) {
+      impactLost.value[i] = 0
+      impactProgress.value[i] = 1
+      impactFlashAt[i] = -Infinity
+    }
+  },
+)
 
 function stepImpactFade() {
   impactRaf = 0

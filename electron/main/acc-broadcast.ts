@@ -19,12 +19,9 @@
  * 注册失败（密码不匹配 / 游戏没开广播）时周期性重试，游戏重启后自动接上。
  */
 import dgram from 'node:dgram'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import {
   onPitAssistCarUpdate,
-  resetPitAssistSession,
+  setPitAssistEvent,
   setPitAssistPlayerId,
   setPitAssistTrack,
 } from './pit-assist'
@@ -105,14 +102,6 @@ export const UPDATE_INTERVAL_MS = 100
  * 还没备好赛道数据，换赛道/换赛节时也会重发，所以按 15s 续订一次 —— 请求包只有 5 字节。
  */
 export const TRACK_DATA_REFRESH_MS = 15_000
-
-/**
- * 赛道数据相关日志的统一前缀。
- * ⚠️ 这几行日志**刻意只用 ASCII**：终端代码页不是 UTF-8 时中文会变成乱码，甚至会**吃掉字节**
- * （实测在 GBK 终端里"（480 字节）"被显示成"锛?80 瀛楄妭"—— 数字首位直接丢了，没法判断长度）。
- * 这行是要用户复制回来做诊断的，可读性优先。
- */
-const TRACK_LOG_PREFIX = '[broadcast track data]'
 
 const MSG = {
   REGISTRATION_RESULT: 1,
@@ -427,9 +416,8 @@ export function parseEntryListCar(buf: Buffer): BroadcastEntry | null {
  *   ｜ 相机集个数(u8) → 每个 [集合名] + 相机个数(u8) → [相机名 × n]
  *   ｜ HUD 页个数(u8) → [页名 × n]
  *
- * ⚠️ 这份布局**还没有用真实报文验证过**（本项目此前从未请求过 TRACK_DATA），所以解析器
- * 带两层自校验：`valid`（值是否像话）+ `trailingBytes`（报文是否被**完整**消费）。
- * 首次实机收到时会连原始报文一起打进日志，用真值（例如 Monza 应为 5793 m）回头确认。
+ * 布局已用真实报文核对（2026-10 Valencia = 4005 m，与真实长度一致，且报文被完整消费），
+ * 解析器仍保留两层自校验：`valid`（值是否像话）+ `trailingBytes`（报文是否被**完整**消费）。
  */
 export interface TrackDataPacket {
   connectionId: number
@@ -502,9 +490,8 @@ export function parseTrackData(buf: Buffer): TrackDataPacket | null {
  *   1 = GreenFlag ｜ 2 = SessionOver ｜ **3 = PenaltyCommMsg（判罚消息文本）**
  *   4 = Accident ｜ 5 = LapCompleted ｜ 6 = BestSessionLap ｜ 7 = BestPersonalLap
  *
- * 用途：① 判罚的**原因文本**（也包括别人的判罚事件）；② 顺便验证一件我们还不知道的事 ——
- * **切弯警告（cut warning）会不会也来一条消息**。如果会，就能靠数消息得到 `Cut x/3`；
- * 所以这里把收到的消息按 (type,msg) 去重各打一行日志，实机跑一次就能看出来。
+ * 目前没有消费方（handleMessage 只计数）。⚠️ 实测切弯警告**不走**这条广播
+ * （一局里只收到 LapCompleted / Accident，没有 PenaltyCommMsg），别指望靠它数 `Cut x/3`。
  */
 export interface BroadcastingEvent {
   type: number
@@ -639,6 +626,27 @@ export function parseLapAt(buf: Buffer, base: number, minLapMs = 30_000, require
  *   @88 = 进行中那圈 —— 三个结构间隔正好 25 字节 ✓
  * 起点会随前缀长度变化（89B 报文里是 @41），所以**逐个候选偏移试，能连读三个 25 字节结构才算数**。
  */
+/**
+ * 尾部 Lap 起点的缓存（报文长度 → 上次扫到的起点）。同一长度的报文布局相同，
+ * 全场每车 10Hz 的实时报文绝大多数都能直接命中，省掉逐偏移扫描；
+ * 命中的起点仍要通过同样的结构自校验，校验不过就退回全报文扫描（结果与不缓存时一致）。
+ */
+const lapBaseByLength = new Map<number, number>()
+const LAP_BASE_CACHE_MAX = 16
+
+function lapsAt(
+  buf: Buffer,
+  base: number,
+  carIndex: number,
+): { best: LapInfo | null; last: LapInfo | null; current: LapInfo | null } | null {
+  const a = parseLapAt(buf, base)
+  if (!a || buf.readUInt16LE(base + 4) !== carIndex) return null
+  const b = parseLapAt(buf, a.next)
+  if (!b || buf.readUInt16LE(a.next + 4) !== carIndex) return null
+  const c = parseLapAt(buf, b.next, 0, false)
+  return { best: a.lap, last: b.lap, current: c ? c.lap : null }
+}
+
 export function parseCarUpdateLaps(buf: Buffer): { best: LapInfo | null; last: LapInfo | null; current: LapInfo | null } | null {
   // 起点会随前缀长度变化（实测 101B 报文在 @38、89B 报文在 @41）→ **全报文扫描**，
   // 用"连续两个完整 Lap 结构（splitsCount=3 + 圈速合理）"自校验，第三个（进行中那圈）宽松校验。
@@ -646,13 +654,18 @@ export function parseCarUpdateLaps(buf: Buffer): { best: LapInfo | null; last: L
   // 所以两个**完整圈**结构还要校验 `Lap.carIndex`(@+4) == 报文车号(@1)；
   // 进行中那圈不校验（实测它的 carIndex 填的是 0/1，不是真实车号，且 splitsCount 可能是 0）。
   const carIndex = buf.readUInt16LE(1)
+  const cached = lapBaseByLength.get(buf.length)
+  if (cached != null) {
+    const hit = lapsAt(buf, cached, carIndex)
+    if (hit) return hit
+  }
   for (let base = 30; base + 34 + 9 <= buf.length; base++) {
-    const a = parseLapAt(buf, base)
-    if (!a || buf.readUInt16LE(base + 4) !== carIndex) continue
-    const b = parseLapAt(buf, a.next)
-    if (!b || buf.readUInt16LE(a.next + 4) !== carIndex) continue
-    const c = parseLapAt(buf, b.next, 0, false)
-    return { best: a.lap, last: b.lap, current: c ? c.lap : null }
+    if (base === cached) continue
+    const found = lapsAt(buf, base, carIndex)
+    if (!found) continue
+    if (lapBaseByLength.size >= LAP_BASE_CACHE_MAX) lapBaseByLength.clear()
+    lapBaseByLength.set(buf.length, base)
+    return found
   }
   return null
 }
@@ -757,27 +770,12 @@ interface BroadcastState {
   entryListTimer: NodeJS.Timeout | null
   /** TRACK_DATA 的续订定时器 */
   trackTimer: NodeJS.Timeout | null
-  loggedRaw: Set<number>
-  /** 广播事件已打过日志的 (type|msg) 组合 —— 同一句话只打一次，避免刷屏 */
-  loggedEvents: Set<string>
-  /** "我的车"诊断日志只打一次（换赛节拿到新名单后允许再打一次） */
-  loggedMeta: boolean
-  /** 上次算出的数据指纹：变了就打一行日志（便于分辨"没连上广播"与"界面没刷新"） */
-  lastMetaSignature: string
-  /** 上次打印诊断日志的时刻（做节流，避免刷屏） */
-  lastMetaLoggedAt: number
-  /** 上一次 ENTRY_LIST 的车 id 串（只有真的变化才允许再打日志） */
-  entryIdKey: string
-  /** 上一次 TRACK_DATA 的指纹（赛道名/id/长度/剩余字节），只有真的变化才再打一行日志 */
-  trackLoggedKey: string
   /** 上次请求报名表的时刻（出现没见过的车时立刻补拉，用这个做节流） */
   lastEntryListRequestAt: number
   /** 上次请求赛道数据的时刻 */
   lastTrackRequestAt: number
   /** 按车请求报名表的轮转游标（每次刷新推进一批，几轮覆盖完整名单） */
   entryRequestCursor: number
-  /** 注册尝试次数（连续 3 次无应答就打一条诊断日志） */
-  registerAttempts: number
 }
 
 const state: BroadcastState = {
@@ -800,43 +798,10 @@ const state: BroadcastState = {
   registerTimer: null,
   entryListTimer: null,
   trackTimer: null,
-  loggedRaw: new Set(),
-  loggedEvents: new Set(),
-  loggedMeta: false,
-  lastMetaSignature: '',
-  lastMetaLoggedAt: 0,
-  entryIdKey: '',
-  trackLoggedKey: '',
   lastEntryListRequestAt: 0,
   lastTrackRequestAt: 0,
   entryRequestCursor: 0,
-  registerAttempts: 0,
 }
-
-// [临时诊断 v4] 实测：模块加载阶段的 console.log 能进终端，但主进程**启动之后**的
-// console.log 一律不再被转发（进程活着、回调在跑、reader 子进程在运行，唯独日志消失）。
-// 所以本模块全部日志同时落到文件，绕开 console。用完即删。
-const DIAG_LOG_FILE = path.join(os.tmpdir(), 'cc-broadcast-diag.log')
-function teeLog(message: string) {
-  console.log(message)
-  try {
-    fs.appendFileSync(DIAG_LOG_FILE, new Date().toISOString().slice(11, 23) + ' ' + message + '\n')
-  } catch {
-    // 写文件失败就只剩 console，不再处理
-  }
-}
-
-let log: (message: string) => void = teeLog
-
-// ---------------------------------------------------------------------------
-// [临时诊断] 广播收发速率计数（排查"场上有人时游戏掉帧"，用完即删）。
-// 发包在 sendSocket 里累加；文件底部的定时器每秒打一行差分（ASCII，防 GBK 终端吃字节）。
-// ---------------------------------------------------------------------------
-let diagTxCount = 0
-let diagLastRx: BroadcastState['packets'] = {
-  result: 0, realtime: 0, car: 0, entryList: 0, entryCar: 0, track: 0, event: 0, other: 0,
-}
-let diagLastTx = 0
 
 function buildString(value: string): Buffer {
   const body = Buffer.from(value, 'utf8')
@@ -861,23 +826,12 @@ function sendSocket(buffer: Buffer) {
   const socket = state.socket
   const config = state.config
   if (!socket || !config) return
-  diagTxCount++
-  socket.send(buffer, config.port, '127.0.0.1', error => {
-    if (error) log(`[broadcast] 发送失败：${error.message}`)
-  })
+  // 发送失败（端口不可达等）不处理：注册/报名表都有周期重试兜底
+  socket.send(buffer, config.port, '127.0.0.1', () => {})
 }
 
 function sendRegister() {
   if (!state.config || !state.socket) return
-  state.registerAttempts++
-  // 连续几次注册都没人理：多半是游戏侧广播停了（旧连接堆满要重启 ACC 才能清空）
-  if (state.registerAttempts === 3 && !state.registered) {
-    log(
-      '[broadcast] 注册连续 3 次无应答：游戏侧广播可能已停止（也可能是游戏没开广播 / 端口被占）。' +
-        'ACC 会把注册过的连接一直留着，堆积后新的注册**完全不应答** —— 重启一次游戏即可清空；' +
-        '本应用退出时会正确发送注销，不会再堆积。',
-    )
-  }
   sendSocket(
     buildRegister('Competizione Companion', state.config.connectionPassword, state.config.commandPassword),
   )
@@ -1026,14 +980,6 @@ export function computeMetaFrom(input: {
   // 查不到车型库但确实有报名条目 → 按用户规则算 GT2（GT2 的车不在 cars.json 里）
   const myGroup = carGroupOfId(myEntry.carId) ?? 'GT2'
 
-  // ---- [car data mark]：用户补全 GT2 车辆库用 ----
-  //   车型名来自共享内存 Static carModel（slug），车型 id 来自广播报名条目的 modelType。
-  //   两者都在时才能定位一台车；同一组合只打一次。刻意只用 ASCII（GBK 终端会吃字节）。
-  const carMarkKey = String(input.carModel ?? '?') + '|' + myEntry.carId
-  if (lastCarDataMarkKey !== carMarkKey) {
-    lastCarDataMarkKey = carMarkKey
-    log('[car data mark] model=' + String(input.carModel ?? '?') + ' id=' + myEntry.carId)
-  }
   /**
    * **只统计"本场还在跑"的车**：`state.cars` 里会残留上一场次的车（实测换场后旧 position 还在，
    * 把组别内名次算成 24、车数算成 51，而真实是 10/21）。判据 = 最近 StaleCarMs 内收到过更新。
@@ -1096,10 +1042,33 @@ export function computeMetaFrom(input: {
 }
 
 /**
+ * `getBroadcastMeta` 的结果缓存：读取器每帧（最高 60Hz）都来要一次，而它依赖的广播数据
+ * 最快 10Hz 才变一次 —— 同样的入参在 META_CACHE_MS 内直接复用上一次的结果，
+ * 省掉每帧复制报名表、建集合、过滤的分配。
+ */
+const META_CACHE_MS = 100
+let metaCache: { at: number; key: string; value: BroadcastMeta } | null = null
+
+/**
  * 收到报名表条目后，把"我的车"信息算出来（车号 / 评级 / 组别内名次与车数）。
  * 具体规则见 `computeMetaFrom`。
  */
 export function getBroadcastMeta(input?: {
+  localCarEntryId?: number | null
+  carModel?: string | null
+  overallPosition?: number | null
+  activeCars?: number | null
+  staticNumCars?: number | null
+}): BroadcastMeta {
+  const now = Date.now()
+  const key = `${input?.localCarEntryId}|${input?.carModel}|${input?.overallPosition}|${input?.activeCars}|${input?.staticNumCars}`
+  if (metaCache && metaCache.key === key && now - metaCache.at < META_CACHE_MS) return metaCache.value
+  const value = computeBroadcastMeta(input)
+  metaCache = { at: now, key, value }
+  return value
+}
+
+function computeBroadcastMeta(input?: {
   localCarEntryId?: number | null
   carModel?: string | null
   overallPosition?: number | null
@@ -1120,7 +1089,7 @@ export function getBroadcastMeta(input?: {
     sessionTimeMs: state.sessionTimeMs,
     sessionTotalMs: state.sessionTotalMs,
   })
-  const { raceNumber, driverCategory, cupPosition, cupCarCount, totalCarCount, how, myEntryId, myGroup } = computed
+  const { raceNumber, driverCategory, cupPosition, cupCarCount, totalCarCount, myEntryId } = computed
   // 节信息（类型/已进行/总时长）跟"有没有认到我的车"无关，两条返回路径都要带上 ——
   // 早先只在后半段返回里带，没认到车时界面就拿到 undefined（实测踩到）。
   const session = {
@@ -1139,27 +1108,6 @@ export function getBroadcastMeta(input?: {
       ...session,
     }
   }
-  const myEntry = entries.find(e => e.carEntryId === myEntryId)!
-
-  // 诊断日志：首次 + 数据变化各打一行（方便分辨"广播没连上"与"界面没刷新"，
-  // 也能一眼看出是不是认错了车 —— 例如 ambiguous 时）
-  const signature = `${raceNumber}|${driverCategory}|${cupPosition}|${cupCarCount}|${myGroup}|${how}`
-  const now = Date.now()
-  // 指纹变化时打一行；另外**至少间隔 3s**，免得数据抖动导致刷屏
-  if (!state.loggedMeta || (state.lastMetaSignature !== signature && now - state.lastMetaLoggedAt > 3000)) {
-    const isFirst = !state.loggedMeta
-    state.loggedMeta = true
-    state.lastMetaSignature = signature
-    state.lastMetaLoggedAt = now
-    log(
-      `[broadcast] ${isFirst ? '我的车' : '广播数据变化'}：匹配方式=${how} carEntryId=${myEntryId} 车型id=${myEntry.carId} ` +
-        `组别=${myGroup ?? '?'} 车号=${raceNumber ?? '?'} 短名=${myEntry.drivers[0]?.shortName ?? '?'} ` +
-        `评级字节=${driverCategory ?? '?'} 组别内名次=${cupPosition ?? '?'} 组别内车数=${cupCarCount ?? '?'} ` +
-        `总车数=${totalCarCount ?? '?'}` +
-        `（报名表 ${entries.length}/${state.entryListCount || '?'} 辆：${entries.map(e => `${e.carEntryId}/${e.carId}/#${e.raceNumber}`).join(' ')}）`,
-    )
-  }
-
   return { raceNumber, driverCategory, cupPosition, cupCarCount, totalCarCount, ...session }
 }
 
@@ -1194,8 +1142,6 @@ export interface LeaderboardRow {
 export const LEADERBOARD_REFRESH_MS = 500
 /** SESSION_TYPE：10 = Race（正赛）。其余（0 练习 / 4 排位 / 9 Superpole / 11 Hotlap…）用最快圈之差 */
 const SESSION_TYPE_RACE = 10
-/** [car data mark] 专用：上一次打印过的 "车型名|车型 id"，用来去重（每个车型只打一行） */
-let lastCarDataMarkKey: string | null = null
 let leaderboardCache: { at: number; rows: LeaderboardRow[] } = { at: 0, rows: [] }
 
 /**
@@ -1390,9 +1336,9 @@ function handleMessage(buffer: Buffer) {
       const result = parseRegistrationResult(buffer)
       state.connectionId = result.connectionId
       state.registered = result.success
+      // 注册被拒（多半是密码不匹配）：REGISTER_RETRY_MS 后重试；注意 ACC 只在启动游戏时读 broadcasting.json
       state.lastError = result.success ? null : result.errorMessage || '注册失败'
       if (result.success) {
-        log(`[broadcast] 注册成功（connectionId=${result.connectionId}，只读=${result.isReadOnly}）`)
         sendRequestEntryList()
         // 赛道数据（赛道名 + **长度（米）**）：和报名表一样，注册成功后主动要一次
         sendRequestTrackData()
@@ -1400,8 +1346,6 @@ function handleMessage(buffer: Buffer) {
           clearInterval(state.registerTimer)
           state.registerTimer = null
         }
-      } else {
-        log(`[broadcast] 注册被拒：${state.lastError}（${REGISTER_RETRY_MS / 1000}s 后重试；注意 ACC 只在启动游戏时读 broadcasting.json，改过配置要重启游戏）`)
       }
       break
     }
@@ -1410,13 +1354,9 @@ function handleMessage(buffer: Buffer) {
       const rt = parseRealtimeUpdate(buffer)
       if (rt) {
         state.focusedCarIndex = rt.focusedCarIndex
+        // 事件编号：换服务器才变（同服换赛节不变）→ 车位缓存只按它切分
+        setPitAssistEvent(rt.eventIndex)
         state.sessionType = rt.sessionType
-        // **只按"本节计时倒退"判断换会话**：练习/排位/正赛之间切换时计时是连续的，
-        // 车位也是同一个（用户要求：同服内跨赛节保留）。换服务器时计时会从接近 0 重新开始，
-        // 这才是真正的"换了一场"信号。
-        if (state.sessionTimeMs != null && rt.sessionTimeMs + 60_000 < state.sessionTimeMs) {
-          resetPitAssistSession()
-        }
         state.sessionTimeMs = rt.sessionTimeMs
         state.sessionTotalMs = rt.sessionEndTimeMs
         // 换赛节（可能同时换了赛道）→ 立刻重取一次赛道数据（1s 节流，REALTIME_UPDATE 是 250ms 一条）
@@ -1424,40 +1364,29 @@ function handleMessage(buffer: Buffer) {
           state.sessionIndex = rt.sessionIndex
           if (Date.now() - state.lastTrackRequestAt > 1000) sendRequestTrackData()
         }
-      } else logRawOnce(type, buffer, 'REALTIME_UPDATE 解析失败（与 SDK 布局不符）')
+      }
       break
     }
     case MSG.REALTIME_CAR_UPDATE: {
       state.packets.car++
-      const update = parseRealtimeCarUpdate(buffer)
+      const update: TrackedCarUpdate | null = parseRealtimeCarUpdate(buffer)
       if (update) {
-        const now = Date.now()
-        state.cars.set(update.carIndex, { ...update, at: now })
+        // 解析结果本来就是新对象：直接打上收到时刻存进去，不再展开复制一份
+        update.at = Date.now()
+        state.cars.set(update.carIndex, update)
         // 出现"没见过的车"（有人中途加入服务器）→ 立刻重拉一次报名表，
         // 不用等 15s 周期，这样"总车数/组别车数"能马上跟上（2s 节流防刷）
         if (!state.entries.has(update.carIndex) && Date.now() - state.lastEntryListRequestAt > 2000) {
           state.lastEntryListRequestAt = Date.now()
           sendRequestEntryList()
         }
-      } else logRawOnce(type, buffer, 'REALTIME_CAR_UPDATE 解析失败')
+      }
       break
     }
     case MSG.ENTRY_LIST: {
       state.packets.entryList++
       const list = parseEntryList(buffer)
-      if (!list) {
-        logRawOnce(type, buffer, 'ENTRY_LIST 解析失败')
-        break
-      }
-      // ⚠️ 只在**车 id 集合真的变了**时才允许再打一行"我的车"诊断日志。
-      // 报名表刷新是 1.5s 一轮、每次请求游戏都会回一条 ENTRY_LIST，若无条件复位这个标志，
-      // 日志会变成每帧刷屏（实测踩过）。
-      const idKey = list.carEntryIds.join(',')
-      if (state.entryIdKey !== idKey) {
-        state.entryIdKey = idKey
-        state.loggedMeta = false
-        state.lastMetaSignature = ''
-      }
+      if (!list) break
       state.entryIdByIndex = list.carEntryIds
       state.entryListCount = list.carEntryIds.length
       // ⚠️ 这里**不能**再调 sendRequestEntryList()：游戏"每条请求都回一条 ENTRY_LIST"，
@@ -1470,73 +1399,21 @@ function handleMessage(buffer: Buffer) {
       state.packets.entryCar++
       const entry = parseEntryListCar(buffer)
       if (entry) state.entries.set(entry.carEntryId, entry)
-      else logRawOnce(type, buffer, 'ENTRY_LIST_CAR 解析失败（与官方 SDK 布局不符）')
       break
     }
     case MSG.TRACK_DATA: {
       state.packets.track++
       const track = parseTrackData(buffer)
-      if (!track) {
-        logRawOnce(type, buffer, 'parse FAILED (layout != SDK)', TRACK_LOG_PREFIX)
-        break
-      }
+      if (!track) break
       state.track = track
-      // 段数随赛道：纽北（超长圈）120 段，其它一律 30；段表要重建（长度变了）
-// 停车辅助的世界坐标是赛道局部坐标 → 换赛道必须清空车位/方向（setPitAssistTrack 内部按 id 去重，
-// 赛道数据每 15s 续订不会误清）
-setPitAssistTrack(track.trackId)
-      // ⚠️ 只有**指纹变化**才打日志（赛道数据会按 15s 续订，无条件打会刷屏；报名表那次踩过）
-      const key = `${track.trackName}|${track.trackId}|${track.trackMeters}|${track.trailingBytes}|${track.cameraNames.length}|${track.hudPages.length}`
-      if (state.trackLoggedKey !== key) {
-        state.trackLoggedKey = key
-        const layout =
-          track.trailingBytes === 0
-            ? `EXACT (consumed all ${buffer.length} bytes)`
-            : `DIFF (${track.trailingBytes} bytes left over)`
-        // 赛道 id 枚举用（用户要求，前缀固定）：进每条赛道都会打一行。
-
-        // ⚠️ 刻意只用 ASCII，且**不打印赛道名**（GBK 终端会把 ü 糊掉，甚至吃掉数字）。
-
-        log(`[track id mark] id=${track.trackId} meters=${track.trackMeters}`)
-
-        log(`${TRACK_LOG_PREFIX} name="${track.trackName}" trackId=${track.trackId} meters=${track.trackMeters} ` +
-            `connectionId=${track.connectionId} cameraSets=${track.cameraSetNames.length} cameras=${track.cameraNames.length} ` +
-            `hudPages=${track.hudPages.length} packetBytes=${buffer.length} layout=${layout}`,
-        )
-        if (!track.valid) {
-          log(
-            `${TRACK_LOG_PREFIX} WARN values look wrong (name="${track.trackName}" meters=${track.trackMeters}) -> treat as unavailable`,
-          )
-        }
-        if (track.connectionId !== state.connectionId) {
-          log(
-            `${TRACK_LOG_PREFIX} WARN connectionId mismatch (packet=${track.connectionId} local=${state.connectionId}) -> possible misaligned read`,
-          )
-        }
-        // 原始报文只打一次（300 字节封顶）：布局有出入时靠它逐字节定位
-        log(`${TRACK_LOG_PREFIX} raw hex (${buffer.length} bytes, first ${Math.min(300, buffer.length)}): ${buffer.subarray(0, 300).toString('hex')}`)
-      }
+      // 停车辅助的世界坐标是赛道局部坐标 → 换赛道必须清空车位/方向（setPitAssistTrack 内部按 id 去重，
+      // 赛道数据每 15s 续订不会误清）
+      setPitAssistTrack(track.trackId)
       break
     }
     case MSG.BROADCASTING_EVENT: {
+      // 事件（判罚消息 / 圈完成 / 事故…）目前没有消费方，只计数
       state.packets.event++
-      const ev = parseBroadcastingEvent(buffer)
-      if (!ev) {
-        logRawOnce(type, buffer, 'BROADCASTING_EVENT 解析失败（与官方 SDK 布局不符）')
-        break
-      }
-      /**
-       * 每个 (type,msg) 只打一次：`PenaltyCommMsg`(3) 的文本就是我们想要的"判罚原因"，
-       * 顺便看**切弯警告会不会也发消息**（会 → 就能数出 Cut x/3）。别无条件打（事件很频繁）。
-       */
-      const key = `${ev.type}|${ev.msg}`
-      if (!state.loggedEvents.has(key)) {
-        state.loggedEvents.add(key)
-        log(
-          `[broadcast event] type=${ev.type} carId=${ev.carId} timeMs=${ev.timeMs} msg="${ev.msg}"` +
-            (ev.type === 3 ? '  ← PenaltyCommMsg（判罚消息）' : ''),
-        )
-      }
       break
     }
     default:
@@ -1544,17 +1421,9 @@ setPitAssistTrack(track.trackId)
   }
 }
 
-/** 同一种报文只打一次原始字节，避免刷屏（`prefix` 供不同来源用各自的日志前缀） */
-function logRawOnce(type: number, buffer: Buffer, why: string, prefix = '[broadcast]') {
-  if (state.loggedRaw.has(type)) return
-  state.loggedRaw.add(type)
-  log(`${prefix} ${why}；原始报文（${buffer.length} 字节）：${buffer.subarray(0, 200).toString('hex')}`)
-}
-
 export interface BroadcastOptions {
   /** 文档目录（Electron 里用 app.getPath('documents')），默认按用户目录推 */
   documentsDir?: string
-  logger?: (message: string) => void
   /** 测试用：注入 UdpSocket 工厂 */
   socketFactory?: () => dgram.Socket
 }
@@ -1562,19 +1431,12 @@ export interface BroadcastOptions {
 /** 启动监听（幂等）：读配置 → 建 socket → 注册 → 周期重试 */
 export function initBroadcast(options: BroadcastOptions = {}): void {
   if (state.socket) return
-  // [临时诊断 v4] 注入的 logger 被忽略，统一走 teeLog（console + 文件）
-  void options.logger
 
   const documentsDir = options.documentsDir
-  if (!documentsDir) {
-    log('[broadcast] 未提供文档目录，跳过广播监听')
-    return
-  }
-  const config = ensureBroadcastConfig(documentsDir, log)
-  if (!(config.port > 0)) {
-    log('[broadcast] 广播端口不可用，跳过监听')
-    return
-  }
+  if (!documentsDir) return
+  const config = ensureBroadcastConfig(documentsDir, () => {})
+  // 广播端口不可用：跳过监听
+  if (!(config.port > 0)) return
   state.config = config
 
   const socket = options.socketFactory ? options.socketFactory() : dgram.createSocket('udp4')
@@ -1582,10 +1444,8 @@ export function initBroadcast(options: BroadcastOptions = {}): void {
   socket.on('message', handleMessage)
   socket.on('error', error => {
     state.lastError = error.message
-    log(`[broadcast] socket 错误：${error.message}`)
   })
   socket.bind(0, '127.0.0.1', () => {
-    log(`[broadcast] 已就绪：本地端口 ${socket.address().port} → 127.0.0.1:${config.port}`)
     sendRegister()
     state.registerTimer = setInterval(() => {
       if (!state.registered) sendRegister()
@@ -1620,7 +1480,6 @@ export function stopBroadcast(): void {
   state.connectionId = null
   // 赛道数据跟着连接走：清掉，免得下次注册后拿旧赛道的长度去换算新赛道的 spline
   state.track = null
-  state.trackLoggedKey = ''
   state.sessionIndex = null
   if (!socket) return
 
@@ -1640,7 +1499,6 @@ export function stopBroadcast(): void {
       socket.send(payload, payload.length, state.config?.port ?? 0, '127.0.0.1', () => finish())
       // 兜底：300ms 内没回调也要关掉
       setTimeout(finish, 300)
-      log(`[broadcast] 已发送注销（connectionId=${connectionId}）`)
       return
     } catch {
       // 落到下面直接关
@@ -1697,64 +1555,18 @@ export function getMySectorInfo(localCarEntryId?: number | null): MySectorInfo |
   return null
 }
 
-// 广播静默看门狗（独立计时器）：见 SILENT_REOPEN_MS 的说明。
+// 广播静默看门狗（独立计时器）：见 SILENT_REOPEN_MS 的说明 ——
+// 换场次/回菜单后游戏会静默丢掉注册，这里重新注册并重拉报名表。
 setInterval(() => {
   if (!state.socket) return
-  const silent = Date.now() - lastPacketAt
-  if (silent <= SILENT_REOPEN_MS) return
-  // 退避：刚重置过就再等一下，别刷屏
+  if (Date.now() - lastPacketAt <= SILENT_REOPEN_MS) return
+  // 退避：刚重置过就再等一下
   if (Date.now() - lastSilentResetAt < SILENT_REOPEN_MS) return
   lastSilentResetAt = Date.now()
   lastPacketAt = Date.now()
-  console.log(
-    `[broadcast] 已 ${Math.round(silent / 1000)}s 没收到任何报文，重新注册广播连接（换场次/回菜单后常见）`,
-  )
   state.registered = false
-  state.registerAttempts = 0
   state.cars.clear()
   state.entries.clear()
   sendRegister()
   sendRequestEntryList()
 }, 2_000)
-
-// [临时诊断 v3] 每秒**无条件**打一行（用完即删）。带墙钟时间 + 事件循环延迟：
-//   · tick 间隔正常 ~1s、lag 小：主进程健康，直接看计数；
-//   · 行与行之间隔好几秒 / lag 几百上千 ms：主进程事件循环被卡死 —— 如果这发生在
-//     "服务器里有其他人"时，就是收发包风暴把主进程打满了（回环假设的直接证据）；
-//   · 连一行都没有（只有启用标记）：定时器从未触发，说明启动后极短时间内事件循环就死了。
-// 计数口径（v2 不变）：el=ENTRY_LIST elc=ENTRY_LIST_CAR tx=我们发出的全部请求包；
-// 正常节奏 el/tx 每秒个位数；el 与 tx 随时间放大到几十上百 = "收到 ENTRY_LIST 即重拉"
-// 的请求回环实锤。速率按"两行之间的真实间隔"归一（被饿死时一行顶好几秒，速率仍然真实）。
-let diagTick = 0
-let diagNextDueAt = Date.now() + 1_000
-let diagLastPrintAt = Date.now()
-setInterval(() => {
-  diagTick++
-  const now = Date.now()
-  const lag = Math.max(0, now - diagNextDueAt)
-  diagNextDueAt = Math.max(diagNextDueAt + 1_000, now)
-  const dt = Math.max(0.1, (now - diagLastPrintAt) / 1000)
-  diagLastPrintAt = now
-  const p = state.packets
-  const prev = diagLastRx
-  const dTx = diagTxCount - diagLastTx
-  const d = (k: keyof typeof p) => p[k] - prev[k]
-  const rate = (n: number) => (n <= 0 ? 0 : Math.round(n / dt))
-  const totalRx =
-    d('result') + d('realtime') + d('car') + d('entryList') + d('entryCar') + d('track') + d('event') + d('other')
-  diagLastRx = { ...p }
-  diagLastTx = diagTxCount
-  const clock = new Date(now).toTimeString().slice(0, 8)
-  const head = `[broadcast diag] ${clock} tick=${diagTick} lag=${lag}ms dt=${dt.toFixed(1)}s`
-  if (totalRx === 0 && dTx === 0) {
-    log(
-      `${head} idle socket=${state.socket ? 'ready' : 'null'} registered=${state.registered} conn=${state.connectionId ?? '-'}`,
-    )
-    return
-  }
-  log(
-    `${head} rx=${rate(totalRx)}/s (rt=${rate(d('realtime'))} car=${rate(d('car'))} el=${rate(d('entryList'))} ` +
-      `elc=${rate(d('entryCar'))}) tx=${rate(dTx)}/s entries=${state.entries.size} cars=${state.cars.size}`,
-  )
-}, 1_000)
-log('[broadcast diag] 诊断已启用（v4）：每秒无条件一行，全部同步写入 ' + DIAG_LOG_FILE)

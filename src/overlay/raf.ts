@@ -28,10 +28,11 @@ function schedule() {
     const batch = Array.from(pending.entries())
     pending.clear()
     for (const pair of batch) {
+      // 单个回调出错不能连累同一批的其它回调
       try {
         pair[1](now)
-      } catch (e) {
-        console.error('[overlay:raf] 回调异常', e)
+      } catch {
+        // 忽略
       }
     }
     if (pending.size) schedule()

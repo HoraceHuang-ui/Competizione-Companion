@@ -2,6 +2,19 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { translate } from '@/i18n'
 import type { OverlayItem } from '@/overlay/types'
+import { snapGuideOn } from '@/overlay/snapGuide'
+
+/** 把吸附状态同步给主进程：主进程会在对应显示器上显示"压在所有窗口之上"的中线 */
+function reportSnapGuide(on: boolean) {
+  try {
+    const ipc = (window as unknown as {
+      ipcRenderer?: { invoke: (ch: string, ...a: unknown[]) => Promise<unknown> }
+    }).ipcRenderer
+    void ipc?.invoke('overlay:snapGuide', on)
+  } catch {
+    /* 忽略 */
+  }
+}
 import {
   CONTROL_BAR_GAP,
   CONTROL_BAR_HEIGHT,
@@ -162,9 +175,32 @@ interface DragState {
 
 let drag: DragState | null = null
 
+/** 拖动吸附的容差（像素）：遥测窗横向中点距屏幕中线这么近就吸附 */
+const SNAP_CENTER_PX = 14
+
 function applyPosition(x: number, y: number, width: number, height: number) {
+  let nx = x
+  // **横向居中吸附**（用户要求）：
+  //   · 只在**拖动移动**时生效（缩放、程序化定位不吸附）
+  //   · 只按**遥测窗横向中点**判断，不看左右边缘
+  //   · 只做横向，纵向不吸附
+  const displayW = props.displayWidth ?? 0
+  if (drag?.mode === 'move' && displayW > 0) {
+    const displayCenter = displayW / 2
+    const myCenter = nx + width / 2
+    if (Math.abs(myCenter - displayCenter) <= SNAP_CENTER_PX) {
+      // 吸附成立 → 打开"屏幕中线"指示（拖动结束会关掉）
+      snapGuideOn.value = true
+      reportSnapGuide(true)
+      nx = Math.round(displayCenter - width / 2)
+    }
+     else {
+       snapGuideOn.value = false
+       reportSnapGuide(false)
+     }
+  }
   const pos = clampPosition(
-    x,
+    nx,
     y,
     width,
     height,
@@ -173,6 +209,12 @@ function applyPosition(x: number, y: number, width: number, height: number) {
   )
   props.item.x = pos.x
   props.item.y = pos.y
+}
+
+// 每次开始拖动先关掉指示，避免上一次残留
+function resetSnapGuide() {
+  reportSnapGuide(false)
+  snapGuideOn.value = false
 }
 
 function beginDrag(e: PointerEvent, mode: 'move' | 'resize', corner: ResizeCorner) {
@@ -229,6 +271,7 @@ function endDrag() {
   dragging.value = false
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', onPointerUp)
+  resetSnapGuide()
   window.removeEventListener('pointercancel', onPointerUp)
   emit('busy', false)
   if (moved) emit('commit')

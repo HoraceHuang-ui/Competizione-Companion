@@ -37,22 +37,6 @@ function clampRows(value: unknown, fallback: number): number {
   if (!Number.isFinite(n)) return fallback
   return Math.min(ROWS_MAX, Math.max(ROWS_MIN, n))
 }
-/** 诊断：把组件**真正读到**的设置打出来（排查设置页写入与组件读取不一致） */
-const LEADERBOARD_DIAG_MS = 800
-let lastDiagAt = 0
-watch(
-  () => [aheadRows.value, behindRows.value, props.item.props] as const,
-  () => {
-    const now = Date.now()
-    if (now - lastDiagAt < LEADERBOARD_DIAG_MS) return
-    lastDiagAt = now
-    const list = tm.leaderboard ?? []
-    const meIndex = list.findIndex(r => r.isMe)
-    console.log('[leaderboard] ahead=' + aheadRows.value + ' behind=' + behindRows.value +
-      ' meIndex=' + meIndex + ' total=' + list.length + ' rows=' + rows.value.length,
-      ' rawProps=' + JSON.stringify(props.item.props ?? {}))
-  },
-)
 
 /**
  * 车手名缩写（用户要求）：First name 只留首字母 → "John Doe" 显示成 "J. Doe"；

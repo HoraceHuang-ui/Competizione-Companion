@@ -20,7 +20,6 @@
  * 取车位附近 ±NEAR_M 的点做方向拟合 —— 维修区通道是单向的，所以行进方向 = 朝出口方向。
  *
  * ⚠️ 世界坐标是**赛道局部坐标**（不同赛道基准不同），所以换赛道要清空（setPitAssistTrack）。
- * ⚠️ 日志一律 ASCII：终端代码页不是 UTF-8 时中文会把字节吃掉。
  */
 
 /** 判定"在移动"的时速阈值（km/h） */
@@ -94,6 +93,12 @@ export interface PitAssistInfo {
 let playerId: number | null = null
 /** 当前赛道 id（换赛道清空学习结果） */
 let trackId: number | null = null
+/** 当前广播事件的编号（REALTIME_UPDATE @1）：换服务器才会变，同服换赛节不变 */
+let eventIndex: number | null = null
+/** 车位缓存的键 */
+function boxKey(): string {
+  return String(eventIndex ?? 'x') + '|' + String(trackId ?? 'x')
+}
 
 /** 开局窗口是否还开着 */
 let windowOpen = true
@@ -103,9 +108,9 @@ let windowSamples: PitVec[] = []
  * 每条赛道学到的车位（世界坐标是赛道局部坐标，所以按 trackId 分开存）。
  * 用途：换赛道清空后再换回来，不必重新停车就能恢复；也避免把上一条赛道的坐标当成本赛道的。
  */
-const boxByTrack = new Map<number, PitVec>()
-/** 窗口首帧是否已打日志 */
-let loggedFirstRow = false
+// 键 = `${eventIndex}|${trackId}`：车位是**服务器事件**分配的，换服必须分开；
+// 同一服务器内换赛节（练习→排位→正赛）eventIndex 不变，所以车位会保留（用户要求）。
+const boxByTrack = new Map<string, PitVec>()
 /** 上一次玩家行的位置（用于检测传送） */
 let lastPos: PitVec | null = null
 /** 上一条报文的车所在地点（用来检测"赛道 → 维修区"这一跨越） */
@@ -130,23 +135,36 @@ let box: PitVec | null = null
 let dir: PitVec | null = null
 let source: PitAssistInfo['source'] = null
 let learnedAt: number | null = null
-let loggedBox = false
-let loggedDir = false
 /** 车头朝向（世界系，由运动方向 EMA 平滑） */
 let heading: PitVec | null = null
 /** 上一条玩家行的位置（算位移方向用） */
 let prevForHeading: PitVec | null = null
-/** 方向日志节流 */
-let lastDirLogAt = 0
-/** 维修区诊断日志节流 */
-let lastPitLogAt = 0
-const PIT_LOG_MS = 2000
-const DIR_LOG_MS = 5000
 
 export function setPitAssistPlayerId(id: number | null): void {
   if (id === playerId) return
   playerId = id
-  if (id != null) console.log('[pitassist] player car id = ' + id)
+}
+
+/**
+ * 广播事件变化（= 换服务器 / 换本场事件）：**唯一**会换车位缓存的入口。
+ * 同一服务器内练习→排位→正赛 eventIndex 不变，所以车位不会被清（用户要求：
+ * 否则正赛发车在赛道上、开局窗口学不到车位，第一次进站就没有指引）。
+ */
+export function setPitAssistEvent(idx: number | null): void {
+  const next = idx != null && Number.isFinite(idx) ? idx : null
+  if (next === eventIndex) return
+  eventIndex = next
+  // 换事件：按新键重新取缓存（不同事件的车位互不污染）
+  box = trackId != null ? (boxByTrack.get(boxKey()) ?? null) : null
+  dir = null
+  source = null
+  learnedAt = null
+  trail = []
+  windowSamples = []
+  windowOpen = true
+  lastPos = null
+  lastPitExitAt = null
+  console.log('[pitassist] event changed -> reload pit box (event=' + String(next) + ')')
 }
 
 export function setPitAssistTrack(id: number | null): void {
@@ -155,18 +173,15 @@ export function setPitAssistTrack(id: number | null): void {
   // 换赛道：世界坐标基准变了，本赛道以外的东西一律作废
   // ⚠️ 车位按 trackId 缓存：换回学过的赛道直接恢复（否则"开局窗口"在你已经开始开车时
   //    会立刻关闭，车位再也学不回来 → 整个组件空掉，踩过）
-  box = id != null ? (boxByTrack.get(id) ?? null) : null
+  box = id != null ? (boxByTrack.get(boxKey()) ?? null) : null
   dir = null
   source = null
   learnedAt = null
   trail = []
   windowSamples = []
   windowOpen = true
-  loggedBox = false
-  loggedDir = false
   lastPos = null
   lastPitExitAt = null
-  console.log('[pitassist] track changed -> reset (trackId=' + String(id) + ')')
 }
 
 /**
@@ -188,15 +203,12 @@ export function resetPitAssistSession(): void {
   trail = []
   windowSamples = []
   windowOpen = true
-  loggedBox = false
-  loggedDir = false
   lastPos = null
   wasInBox = false
   leftBox = false
   lastPitExitAt = null
   pitEntrySpeedKmh = null
   entryCandidate = null
-  console.log('[pitassist] session reset -> forget pit box')
 }
 
 export function getPitAssist(): PitAssistInfo {
@@ -271,22 +283,13 @@ export function onPitAssistCarUpdate(u: {
   const pos: PitVec = { x: u.worldPosX, y: u.worldPosY }
   lastRow = { carLocation: u.carLocation, kmh: u.kmh, x: pos.x, y: pos.y, yaw: u.yaw }
   // 车位学到（无论走哪条路径）就记到本赛道名下；换赛道/换回来都靠它恢复
-  if (box && trackId != null && boxByTrack.get(trackId) !== box) boxByTrack.set(trackId, box)
-
-  if (!loggedFirstRow) {
-    loggedFirstRow = true
-    console.log(
-      '[pitassist] first row: loc=' + u.carLocation + ' kmh=' + u.kmh.toFixed(1) + ' gear=' + u.gear +
-        ' pos=(' + pos.x.toFixed(1) + ',' + pos.y.toFixed(1) + ') yaw=' + u.yaw.toFixed(3),
-    )
-  }
+  if (box && trackId != null && boxByTrack.get(boxKey()) !== box) boxByTrack.set(boxKey(), box)
 
   // 传送/换场次：位置跳变很大 → 重开开局窗口
   if (lastPos && dist(lastPos, pos) > TELEPORT_M) {
     windowOpen = true
     windowSamples = []
     trail = []
-    console.log('[pitassist] teleport detected -> reopen opening window')
   }
   lastPos = pos
 
@@ -294,18 +297,13 @@ export function onPitAssistCarUpdate(u: {
   // ⚠️ 不能"跨线即采纳"：赛道上擦过维修区入口、以及 ACC 在真正入站前短暂给出维修区状态，
   //    都会把"赛道上的速度"（实测记录到 107 km/h）当成人站速度（用户实测反馈）。
   //    改成：跨线时先记**候选**，1.5s 后仍在维修区才采纳；中途回到赛道就丢弃。
-  if (prevCarLocation != null && u.carLocation !== prevCarLocation) {
-    console.log('[pitassist] loc ' + prevCarLocation + ' -> ' + u.carLocation + ' kmh=' + u.kmh.toFixed(1))
-  }
   // ✅ 首选判据（用户实测确认）：3(PitEntry) → 2(Pitlane) 的那一刻 = 跨过维修区入口白线。
   //    实测：loc 1->3 时还有 87 km/h（仍在入站口外），loc 3->2 时 49 km/h（真正的入口白线）。
   if (prevCarLocation === 3 && u.carLocation === 2) {
     pitEntrySpeedKmh = u.kmh
-    console.log('[pitassist] pit entry speed = ' + u.kmh.toFixed(1) + ' km/h（3→2 入口白线）')
   } else if (prevCarLocation === 1 && u.carLocation === 2) {
     // 兜底：没有经过 PitEntry 就直接进 Pitlane（例如赛道重生在维修区）—— 用候选+确认排除擦过
     entryCandidate = { kmh: u.kmh, at: now }
-    console.log('[pitassist] pit entry candidate: kmh=' + u.kmh.toFixed(1) + '（1.5s 后确认）')
   }
   // 只要"进入维修区"就重置一次进站状态（下一站才能重新显示组件）
   if (prevCarLocation !== 2 && u.carLocation === 2) {
@@ -313,18 +311,13 @@ export function onPitAssistCarUpdate(u: {
     wasInBox = false
   }
   if (entryCandidate && now - entryCandidate.at >= ENTRY_CONFIRM_MS) {
-    if (u.carLocation >= 2) {
-      pitEntrySpeedKmh = entryCandidate.kmh
-      console.log('[pitassist] pit entry speed = ' + entryCandidate.kmh.toFixed(1) + ' km/h（已确认）')
-    } else {
-      console.log('[pitassist] pit entry candidate dropped（回到赛道，判为擦过入口）')
-    }
+    // 1.5s 后仍在维修区才采纳；回到赛道则判为擦过入口，丢弃
+    if (u.carLocation >= 2) pitEntrySpeedKmh = entryCandidate.kmh
     entryCandidate = null
   }
   // 记录"我自己上次驶出维修区"的时刻（进站预测的 30 分钟判据要用）
   if (prevCarLocation != null && prevCarLocation >= 2 && u.carLocation === 1) {
     lastPitExitAt = now
-    console.log('[pitassist] pit exit recorded at ' + now)
   }
   prevCarLocation = u.carLocation
 
@@ -336,11 +329,9 @@ export function onPitAssistCarUpdate(u: {
     windowSamples.push(pos)
     if (windowSamples.length >= 8) {
       box = { x: median(windowSamples.map(s => s.x)), y: median(windowSamples.map(s => s.y)) }
-      if (trackId != null) boxByTrack.set(trackId, box)
+      if (trackId != null) boxByTrack.set(boxKey(), box)
       windowSamples = []
       windowOpen = false
-      loggedBox = true
-      console.log('[pitassist] box relearned at (' + box.x.toFixed(1) + ',' + box.y.toFixed(1) + ')')
     }
   } else if (!box && windowSamples.length > 0 && (u.carLocation !== 2 || u.kmh > STOP_KMH)) {
     // 动起来了就丢掉候选，免得把"路过停一下"当成车位
@@ -351,10 +342,7 @@ export function onPitAssistCarUpdate(u: {
   if (box && u.carLocation >= 2) {
     const d = dist(pos, box)
     if (d <= 3) wasInBox = true
-    if (wasInBox && !leftBox && d > 6 && u.kmh > 5) {
-      leftBox = true
-      console.log('[pitassist] left the pit box (dist=' + d.toFixed(1) + 'm) -> hide pit assist')
-    }
+    if (wasInBox && !leftBox && d > 6 && u.kmh > 5) leftBox = true
   }
 
   const inPit = u.carLocation === 2
@@ -391,44 +379,17 @@ export function onPitAssistCarUpdate(u: {
         source = 'opening'
         learnedAt = now
         windowOpen = false
-        if (!loggedBox) {
-          loggedBox = true
-          console.log(
-            '[pitassist] box learned (opening): (' + box.x.toFixed(1) + ',' + box.y.toFixed(1) +
-              ') from ' + windowSamples.length + ' samples',
-          )
-        }
       }
     } else if (u.kmh > MOVE_KMH) {
-      // 开始移动 → 窗口关闭
+      // 开始移动 → 窗口关闭（没采到任何静止样本时就放弃：应用多半是中途启动的）
       if (windowSamples.length > 0) {
         box = { x: median(windowSamples.map(s => s.x)), y: median(windowSamples.map(s => s.y)) }
         source = 'opening'
         learnedAt = now
-        if (!loggedBox) {
-          loggedBox = true
-          console.log(
-            '[pitassist] box learned (opening, before moving off): (' +
-              box.x.toFixed(1) + ',' + box.y.toFixed(1) + ') from ' + windowSamples.length + ' samples',
-          )
-        }
-      } else {
-        console.log('[pitassist] opening window closed with no pit-box sample (app started late?)')
       }
       windowOpen = false
       windowSamples = []
     }
-  }
-
-  // ---- 诊断：维修区内每 2s 打一行，定位"哪个输入为空" ----
-  if (inPit && now - lastPitLogAt > PIT_LOG_MS) {
-    lastPitLogAt = now
-    console.log(
-      '[pitassist] pit: dist=' + (box ? dist(pos, box).toFixed(1) : 'n/a') +
-        ' heading=' + (heading ? '(' + heading.x.toFixed(2) + ',' + heading.y.toFixed(2) + ')' : 'null') +
-        ' dir=' + (dir ? '(' + dir.x.toFixed(2) + ',' + dir.y.toFixed(2) + ')' : 'null') +
-        ' gear=' + u.gear + ' kmh=' + u.kmh.toFixed(1) + ' loc=' + u.carLocation,
-    )
   }
 
   // ---- 轨迹：学车位朝向（只在维修区里、在**前进**时记） ----
@@ -438,21 +399,6 @@ export function onPitAssistCarUpdate(u: {
     if (trail.length > TRAIL_MAX) trail.shift()
     // 持续重拟合（每次进站/出站都更准）；拟合不达标就**保留上次的值**，绝不清空
     const fitted = fitDir()
-    if (fitted) {
-      dir = fitted.dir
-      if (!loggedDir || now - lastDirLogAt > DIR_LOG_MS) {
-        loggedDir = true
-        lastDirLogAt = now
-        const yawDeg = (u.yaw * 180) / Math.PI
-        const dirDeg = (Math.atan2(dir.y, dir.x) * 180) / Math.PI
-        let diff = Math.abs(yawDeg - dirDeg) % 360
-        if (diff > 180) diff = 360 - diff
-        console.log(
-          '[pitassist] dir updated: (' + dir.x.toFixed(3) + ',' + dir.y.toFixed(3) + ') points=' +
-            fitted.points + ' chord=' + fitted.chord.toFixed(1) + 'm | yaw=' + yawDeg.toFixed(1) +
-            'deg dir=' + dirDeg.toFixed(1) + 'deg diff=' + diff.toFixed(1) + 'deg',
-        )
-      }
-    }
+    if (fitted) dir = fitted.dir
   }
 }

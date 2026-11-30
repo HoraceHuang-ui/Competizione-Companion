@@ -13,6 +13,7 @@ import {
   pitLimitStates,
   type LampState,
 } from '@/overlay/rpmLamps'
+import { redlineFor } from '@/overlay/rpmRedline'
 
 // ---------------------------------------------------------------------------
 // 转速：14 盏 16×16 圆形灯（**左右镜像对称**：绿 1-3/12-14、黄 4-6/9-11、红 7-8），灯灭为灰。
@@ -27,37 +28,11 @@ const props = defineProps<{ item: OverlayItem }>()
 const tm = useTelemetry()
 
 /** 当前车的红线：props.redlineByCar[车型] → props.rpmRedline（兜底）→ 默认 8000 */
-const redline = computed(() => {
-  const bag = props.item?.props as
-    | { redlineByCar?: Record<string, number>; rpmRedline?: number }
-    | undefined
-  const car = tm.carModel
-  const perCar = car && bag?.redlineByCar ? Number(bag.redlineByCar[car]) : NaN
-  if (Number.isFinite(perCar) && perCar > 0) return perCar
-  const flat = Number(bag?.rpmRedline)
-  if (Number.isFinite(flat) && flat > 0) return flat
-  return DEFAULT_REDLINE
-})
+/** 当前车的红线：走共享模块（仪表/面板改的都能立刻看到）*/
+const redline = computed(() => redlineFor(tm.carModel))
 
 const rpm = computed(() => (tm.active && Number.isFinite(tm.rpms) ? tm.rpms : 0))
 
-// ---------- 把红线镜像到 localStorage（按车型）----------
-//
-// 红线是"每个实例"的 props（`item.props.redlineByCar[车型]`），别的组件读不到。
-// 「仪表」窗要共用同一个红线，所以这里在变化时写一份共享副本，那边直接读。
-watch(redline, v => {
-  const car = tm.carModel
-  if (!car || !Number.isFinite(v) || v <= 0) return
-  try {
-    const raw = localStorage.getItem('cc.rpmRedlineByCar')
-    const map = (raw ? JSON.parse(raw) : {}) as Record<string, number>
-    if (map[car] === v) return
-    map[car] = v
-    localStorage.setItem('cc.rpmRedlineByCar', JSON.stringify(map))
-  } catch {
-    /* 隐私模式/配额：忽略 */
-  }
-})
 // ---------- 到红线时的闪烁（0.3s 一拍，只在需要时跑计时器） ----------
 const blinkOn = ref(true)
 let blinkTimer: number | undefined

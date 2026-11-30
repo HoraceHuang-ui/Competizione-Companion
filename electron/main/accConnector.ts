@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { execFile } from 'node:child_process'
 import dns from 'node:dns'
+import { isGameRunning, onGameProcess, startGameProbe } from './game-process'
 
 // 数据管道：ACC 局域网发现时，注入的 DLL 从这里读取要伪造的服务器列表
 const DATA_PIPE = '\\\\.\\pipe\\competizione-acc-connector'
@@ -45,7 +46,6 @@ let hookActiveAt: number | null = null
 let dataPipeRunning = false
 let statusPipeRunning = false
 let lastStatusJson = ''
-let pollTimer: NodeJS.Timeout | null = null
 
 // ---------- ACC 路径 ----------
 
@@ -68,8 +68,8 @@ function saveAccPath(p: string) {
   try {
     fs.mkdirSync(path.dirname(getUserDataFile()), { recursive: true })
     fs.writeFileSync(getUserDataFile(), JSON.stringify({ accPath: p }), 'utf-8')
-  } catch (e) {
-    console.error('[accConnector] Failed to save ACC path:', e)
+  } catch {
+    // 保存失败只影响下次启动要重新定位，忽略
   }
 }
 
@@ -243,9 +243,7 @@ function startPipeServers() {
     socket.on('data', () => {})
     socket.write(buildServerData(), () => socket.end())
   })
-  dataServer.on('error', err => {
-    console.error('[accConnector] data pipe error:', err.message)
-  })
+  dataServer.on('error', () => {})
   dataServer.listen(DATA_PIPE, () => {
     dataPipeRunning = true
     broadcastStatus()
@@ -259,44 +257,34 @@ function startPipeServers() {
     socket.on('error', () => {})
     socket.on('close', () => {
       if (buf.startsWith(HOOK_HANDSHAKE_PREFIX)) {
-        console.log('[accConnector] Hook handshake received:', buf.trim())
         hookActiveAt = Date.now()
         broadcastStatus()
       }
     })
   })
-  statusServer.on('error', err => {
-    console.error('[accConnector] status pipe error:', err.message)
-  })
+  statusServer.on('error', () => {})
   statusServer.listen(STATUS_PIPE, () => {
     statusPipeRunning = true
     broadcastStatus()
   })
 }
 
-// ---------- ACC 运行状态检测 ----------
-
-function isAccRunning(): Promise<boolean> {
-  if (process.platform !== 'win32') return Promise.resolve(false)
-  return new Promise(resolve => {
-    execFile(
-      'tasklist.exe',
-      ['/FI', 'IMAGENAME eq AC2-Win64-Shipping.exe', '/NH'],
-      { timeout: 5000, windowsHide: true },
-      (err, stdout) => {
-        resolve(
-          !!stdout && stdout.toLowerCase().includes('ac2-win64-shipping.exe'),
-        )
-      },
-    )
-  })
-}
-
 // ---------- hook 安装 / 卸载 ----------
+
+/**
+ * DLL 的 sha256 按（路径, 大小, 修改时间）缓存：状态每次广播都要比对两个 DLL，
+ * 不缓存的话就是每轮都同步读两个整文件再哈希（主进程上的周期性磁盘 IO）。
+ */
+const shaCache = new Map<string, { size: number; mtimeMs: number; sha: string }>()
 
 function fileSha256(p: string): string | null {
   try {
-    return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
+    const stat = fs.statSync(p)
+    const cached = shaCache.get(p)
+    if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) return cached.sha
+    const sha = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
+    shaCache.set(p, { size: stat.size, mtimeMs: stat.mtimeMs, sha })
+    return sha
   } catch {
     return null
   }
@@ -314,7 +302,6 @@ async function installHook(): Promise<ConnectorStatus> {
   const src = getBundledDllPath()
   if (!fs.existsSync(src)) return buildStatus()
   fs.copyFileSync(src, getHookDllPath(accPath))
-  console.log('[accConnector] Hook installed to', getHookDllPath(accPath))
   return buildStatus()
 }
 
@@ -328,7 +315,6 @@ function removeHook(): ConnectorStatus {
     fs.existsSync(bundled) && fileSha256(hookPath) === fileSha256(bundled)
   if (!sameAsBundled) return buildStatus()
   fs.unlinkSync(hookPath)
-  console.log('[accConnector] Hook removed from', hookPath)
   return buildStatus()
 }
 
@@ -362,7 +348,8 @@ function buildStatus(): ConnectorStatus {
 
 async function getStatus(): Promise<ConnectorStatus> {
   const status = buildStatus()
-  status.accRunning = await isAccRunning()
+  // 游戏是否在运行取共享探测的结论（game-process.ts），这里不再自己起 tasklist
+  status.accRunning = isGameRunning()
   return status
 }
 
@@ -407,12 +394,9 @@ ipcMain.handle('accConnector:selectAccPath', async () => {
       : await dialog.showOpenDialog(options)
   if (!result.canceled && result.filePaths.length > 0) {
     const selected = result.filePaths[0]
+    // 选错目录（不是 ACC 安装目录）就不保存，状态里 accPathValid 仍为 false
     if (fs.existsSync(path.join(selected, 'AC2', 'Binaries', 'Win64'))) {
       saveAccPath(selected)
-    } else {
-      console.warn(
-        '[accConnector] Selected folder is not a valid ACC install dir',
-      )
     }
   }
   return getStatus()
@@ -437,19 +421,14 @@ export function initAccConnector(window: BrowserWindow) {
   startPipeServers()
 
   if (process.platform === 'win32') {
-    const poll = async () => {
-      const running = await isAccRunning()
+    // 每次探测出结果都刷新一次状态（频率由遥测侧决定：数据在流动 30s，否则 3s）
+    onGameProcess(running => {
       if (!running) {
         hookActiveAt = null
       }
       broadcastStatus()
-    }
-    poll()
-    pollTimer = setInterval(poll, 3000)
-    pollTimer.unref?.()
-  } else {
-    broadcastStatus()
+    })
+    startGameProbe()
   }
-
-  console.log('[accConnector] initialized, platform:', process.platform)
+  broadcastStatus()
 }

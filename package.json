@@ -1,6 +1,6 @@
 {
   "name": "competizione_companion",
-  "version": "2.0.0Alpha5",
+  "version": "2.0.0",
   "productName": "Competizione Companion",
   "main": "dist-electron/main/index.js",
   "description": "A free companion app for Assetto Corsa Competizione.",

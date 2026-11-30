@@ -35,8 +35,9 @@ const DEFAULT_OPACITY = 0.6
 const DEFAULT_BASE_WIDTH = 220
 const DEFAULT_BASE_HEIGHT = 120
 
-// 重断言置顶：1s 心跳兜底；窗口可见性变化时立即补一次
-const REASSERT_INTERVAL_MS = 1000
+// 重断言置顶：5s 心跳兜底（别的置顶程序抢到上面后，最多 5s 抢回来）；窗口显示时立即补一次。
+// 每次都是一次原生 SetWindowPos，而失顶又检测不到（isAlwaysOnTop() 仍为 true），所以不要压得太密
+const REASSERT_INTERVAL_MS = 5000
 
 const OVERLAY_HASH = '/overlay'
 
@@ -226,9 +227,6 @@ function migrateDefaultSize(item: OverlayItem) {
   if (!rules) return
   for (const rule of rules) {
     if (item.baseWidth === rule.from[0] && item.baseHeight === rule.from[1]) {
-      console.log(
-        `[overlay] ${item.widget} 迁移到新版默认尺寸：${rule.from.join('x')} → ${rule.to.join('x')}`,
-      )
       item.baseWidth = rule.to[0]
       item.baseHeight = rule.to[1]
       return
@@ -306,27 +304,50 @@ function loadState() {
   }
 }
 
-function saveStateNow() {
+const stateFileContent = () => JSON.stringify({ version: STATE_VERSION, ...state }, null, 2)
+
+/**
+ * 平时的落盘走异步（拖动结束 / 改设置后 400ms 合并一次），不阻塞主进程；
+ * 多次写入串成一条链，保证后写的覆盖先写的。写失败（磁盘满/被占用）只能放弃，下次改动会再写。
+ */
+let writeChain: Promise<void> = Promise.resolve()
+
+function saveStateAsync() {
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
+  const run = async () => {
+    try {
+      const file = stateFilePath()
+      await fs.promises.mkdir(path.dirname(file), { recursive: true })
+      // 内容在真正写的时候才取，保证写进去的是最新状态
+      await fs.promises.writeFile(file, stateFileContent(), 'utf-8')
+    } catch {
+      // 放弃这一次
+    }
+  }
+  writeChain = writeChain.then(run, run)
+}
+
+/** 同步落盘：**只给退出路径用**（进程马上要结束，异步写可能来不及完成） */
+function saveStateSync() {
   if (saveTimer) {
     clearTimeout(saveTimer)
     saveTimer = null
   }
   try {
     fs.mkdirSync(path.dirname(stateFilePath()), { recursive: true })
-    fs.writeFileSync(
-      stateFilePath(),
-      JSON.stringify({ version: STATE_VERSION, ...state }, null, 2),
-      'utf-8',
-    )
-  } catch (err) {
-    console.error('[overlay] 保存配置失败:', err)
+    fs.writeFileSync(stateFilePath(), stateFileContent(), 'utf-8')
+  } catch {
+    // 放弃
   }
 }
 
 // 拖动 / 缩放结束才落盘，避免高频写文件
 function scheduleSave() {
   if (saveTimer) clearTimeout(saveTimer)
-  saveTimer = setTimeout(saveStateNow, 400)
+  saveTimer = setTimeout(saveStateAsync, 400)
 }
 
 // ---------- 组件增删改 ----------
@@ -463,10 +484,33 @@ function applyInteractive(entry: OverlayEntry, interactive: boolean) {
 const CURSOR_POLL_MS = 40
 let cursorTimer: NodeJS.Timeout | null = null
 
-function hitTest(entry: OverlayEntry, clientX: number, clientY: number) {
-  const height = entry.win.getBounds().height
-  const sorted = [...visibleItemsFor(entry.displayId)].sort((a, b) => b.z - a.z)
-  for (const item of sorted) {
+/**
+ * 命中检测用的"按 z 从高到低排好序的可见组件"缓存（每个显示器一份）。
+ * 光标 25Hz 轮询，以前每次都 filter + 克隆 + 排序一遍；现在只在状态变化时重建
+ * （所有改动 state 的路径最终都走 syncWindows，它会让缓存失效）。
+ * 存的是 state.items 里的**原对象**：坐标/锁定是就地改的，引用一直有效，只有成员与顺序需要重建。
+ */
+let hitCacheVersion = 0
+const hitCache = new Map<number, { version: number; items: OverlayItem[] }>()
+
+function invalidateHitCache() {
+  hitCacheVersion++
+}
+
+function hitItemsFor(displayId: number): OverlayItem[] {
+  const cached = hitCache.get(displayId)
+  if (cached && cached.version === hitCacheVersion) return cached.items
+  const items = isSuppressed()
+    ? []
+    : state.items
+        .filter(item => item.visible && item.displayId === displayId)
+        .sort((a, b) => b.z - a.z)
+  hitCache.set(displayId, { version: hitCacheVersion, items })
+  return items
+}
+
+function hitTest(entry: OverlayEntry, clientX: number, clientY: number, height: number) {
+  for (const item of hitItemsFor(entry.displayId)) {
     if (rectContains(itemHitRect(item, height), clientX, clientY)) return item
   }
   return null
@@ -478,7 +522,7 @@ function pollCursor() {
   for (const entry of entries.values()) {
     if (entry.win.isDestroyed()) continue
     const bounds = entry.win.getBounds()
-    const hit = hitTest(entry, point.x - bounds.x, point.y - bounds.y)
+    const hit = hitTest(entry, point.x - bounds.x, point.y - bounds.y, bounds.height)
     const activeId = hit && !hit.locked ? hit.id : null
     const hintId = hit ? hit.id : null
     if (entry.activeId !== activeId || entry.hintId !== hintId) {
@@ -568,9 +612,6 @@ function createOverlayWindow(displayId: number) {
     busy: false,
   }
   entries.set(displayId, entry)
-  console.log(
-    `[overlay] 为显示器 ${displayId} 创建覆盖层窗口 ${JSON.stringify(win.getBounds())}`,
-  )
 
   win.// 层级降一档：'screen-saver' 会抢走游戏的独占全屏（实测 160fps→60fps 的主因），用 'pop-up-menu' 够用
   setAlwaysOnTop(true, 'pop-up-menu')
@@ -583,45 +624,17 @@ function createOverlayWindow(displayId: number) {
     if (win.isDestroyed()) return
     // showInactive：绝不抢焦点
     win.showInactive()
-    // ⚠️ 覆盖层窗口按理永远不该获得焦点（focusable:false + showInactive）——若出现，说明有东西在抢
-    win.on('focus', () => {
-      console.log('[overlay] WARN focus overlay window got focus unexpectedly (displayId=' + entry.displayId + ')')
-    })
     reassertOnTop(entry)
     // Windows 会把新建窗口夹进工作区（屏幕底部任务栏那一条），显示后再试一次抢回整个显示器。
     // 抢不到也不影响正确性：渲染层用的坐标空间就是窗口的实际 bounds，两边始终一致。
-    const before = win.getBounds()
     updateWindowBounds(entry)
-    const after = win.getBounds()
-    if (before.width !== after.width || before.height !== after.height) {
-      console.log(`[overlay] 覆盖层窗口尺寸修正为 ${JSON.stringify(after)}`)
-    }
     sendRenderPayload(entry)
   })
 
   // 透明窗口一开 DevTools 就会变得不透明，这里不自动打开
   win.webContents.on('did-finish-load', () => sendRenderPayload(entry))
 
-  // 透明窗口里的渲染错误在主进程终端里本来完全看不见，开发期转出来方便排查
-  if (hostOptions.devServerUrl) {
-    win.webContents.on(
-      'console-message',
-      (_event, level, message, line, sourceId) => {
-        // level: 0=verbose 1=info 2=warning 3=error
-        if (level >= 1) {
-          console.log(`[overlay:renderer] ${message} (${sourceId}:${line})`)
-        }
-      },
-    )
-  }
-  win.webContents.on('did-fail-load', (_event, code, desc, url) => {
-    console.error('[overlay] 覆盖层加载失败', code, desc, url)
-  })
-
-  win.webContents.on('render-process-gone', (_event, details) => {
-    console.error(
-      `[overlay] 覆盖层渲染进程退出 reason=${details.reason} exitCode=${details.exitCode}`,
-    )
+  win.webContents.on('render-process-gone', () => {
     destroyEntry(entry, 'renderer-gone')
   })
 
@@ -631,8 +644,7 @@ function createOverlayWindow(displayId: number) {
   return entry
 }
 
-function destroyEntry(entry: OverlayEntry, reason = '') {
-  console.log(`[overlay] 销毁覆盖层窗口 display=${entry.displayId} reason=${reason}`)
+function destroyEntry(entry: OverlayEntry, _reason = '') {
   if (entry.heartbeat) {
     clearInterval(entry.heartbeat)
     entry.heartbeat = null
@@ -681,7 +693,6 @@ export function setAccRunning(running: boolean) {
   const next = running === true
   if (next === accRunning) return
   accRunning = next
-  console.log('[overlay] ACC ' + (next ? '运行中 → 按原逻辑显示遥测窗' : '未运行 → 隐藏全部遥测窗（无条件）'))
   // ⚠️ 直接调 syncWindows()：它的判据是 state.enabled && !isSuppressed()，为假就销毁全部覆盖层窗口。
   //    不要绕 setGamePaused —— 那只是设标志，syncWindows() 全文只有两处调用点，不一定会被触发到（踩过）。
   syncWindows()
@@ -693,11 +704,6 @@ export function setGamePaused(paused: boolean) {
   const next = paused === true
   if (next === gamePaused) return
   gamePaused = next
-  console.log(
-    next
-      ? `[overlay] 游戏暂停：${state.hideWhenPaused ? '隐藏全部遥测窗（保留各自显隐与方位）' : '按设置保持显示（hideWhenPaused=false）'}`
-      : '[overlay] 游戏恢复：按原配置重建遥测窗',
-  )
   syncWindows()
   broadcast()
 }
@@ -712,6 +718,8 @@ const visibleItemsFor = (displayId: number) =>
 
 /** 按当前 state 对齐窗口集合：需要显示的显示器有窗口，不需要的销毁 */
 function syncWindows() {
+  // 状态可能变了（显隐 / 层级 / 暂停抑制 / 显示器迁移）：命中检测的排序缓存作废
+  invalidateHitCache()
   // 上报"是否有任何遥测窗被启用"：没有任何窗时，即使游戏在运行也不必监听数据（用户要求）
   setOverlayItemsActive(state.enabled && state.items.some(item => item.visible))
   // 保存的显示器 id 可能会失效：换显示器、改分辨率/缩放、显卡驱动更新、Windows
@@ -722,9 +730,6 @@ function syncWindows() {
   let migrated = false
   for (const item of state.items) {
     if (!known.has(item.displayId) && primary) {
-      console.warn(
-        `[overlay] 保存的显示器 ${item.displayId} 已不存在，组件 ${item.widget} 迁到主显示器 ${primary.id}`,
-      )
       item.displayId = primary.id
       migrated = true
     }
@@ -745,10 +750,6 @@ function syncWindows() {
     if (!needed.has(entry.displayId)) {
       destroyEntry(entry, 'display-not-needed')
     } else if (!findDisplay(entry.displayId)) {
-      console.error(
-        `[overlay] 找不到显示器 ${entry.displayId}，销毁覆盖层窗口；` +
-          `当前显示器=${screen.getAllDisplays().map(d => d.id).join(',')}`,
-      )
       destroyEntry(entry, 'display-missing')
     }
   }
@@ -826,6 +827,72 @@ function entryOfSender(sender: Electron.WebContents): OverlayEntry | null {
   return null
 }
 
+/** 拖动吸附的中线指示窗口（每个显示器一个，置顶 + 穿透 + 不吃焦点）*/
+const guideWins = new Map<number, BrowserWindow>()
+
+/** 指示窗口的 HTML：屏幕正中一条贯穿全高的灰色虚线 */
+function guideHtml(): string {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    html,body{margin:0;padding:0;height:100%;background:transparent;overflow:hidden}
+    .line{position:absolute;top:0;bottom:0;left:50%;width:0;
+      border-left:1px dashed #9ca3af;opacity:.85}
+  </style></head><body><div class="line"></div></body></html>`
+  return 'data:text/html;charset=utf-8,' + encodeURIComponent(html)
+}
+
+function ensureGuideWin(displayId: number): BrowserWindow {
+  const existed = guideWins.get(displayId)
+  if (existed && !existed.isDestroyed()) return existed
+  const display =
+    screen.getAllDisplays().find(d => d.id === displayId) ??
+    screen.getAllDisplays()[0]
+  const win = new BrowserWindow({
+    x: display?.bounds.x ?? 0,
+    y: display?.bounds.y ?? 0,
+    width: display?.bounds.width ?? 1920,
+    height: display?.bounds.height ?? 1080,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    focusable: false,
+    show: false,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      // 指示层不跑任何逻辑，也不需要节流控制
+      backgroundThrottling: false,
+    },
+  })
+  win.setAlwaysOnTop(true, 'screen-saver')
+  win.setIgnoreMouseEvents(true, { forward: true })
+  win.loadURL(guideHtml()).catch(() => {})
+  win.on('closed', () => guideWins.delete(displayId))
+  guideWins.set(displayId, win)
+  return win
+}
+
+/** 显示/隐藏某显示器上的中线指示 */
+function setGuideVisible(displayId: number, on: boolean): void {
+  if (on) {
+    const win = ensureGuideWin(displayId)
+    win.setBounds(
+      (() => {
+        const d = screen.getAllDisplays().find(x => x.id === displayId)
+        return d ? d.bounds : { x: 0, y: 0, width: 1920, height: 1080 }
+      })(),
+    )
+    win.showInactive()
+    win.setAlwaysOnTop(true, 'screen-saver')
+    return
+  }
+  const win = guideWins.get(displayId)
+  if (win && !win.isDestroyed()) win.hide()
+}
+
 function registerIpc() {
   ipcMain.handle('overlay:getState', event => {
     const entry = entryOfSender(event.sender)
@@ -887,17 +954,19 @@ function registerIpc() {
 
   ipcMain.handle('overlay:setHideWhenPaused', (_event, hide: boolean) => {
     state.hideWhenPaused = hide !== false
-    console.log(
-      `[overlay] 游戏暂停时隐藏遥测窗：${state.hideWhenPaused ? '开启' : '关闭'}`,
-    )
     broadcast()
     return mainPayload()
   })
 
   // 常显模式：打开期间无视"游戏未运行 / 暂停"的窗口抑制（broadcast → syncWindows 会重建窗口）
+  // 拖动吸附：渲染侧报告"是否正在吸附"，主进程在对应显示器上显示/隐藏置顶的中线
+  ipcMain.handle('overlay:snapGuide', (event, on: boolean) => {
+    const entry = entryOfSender(event.sender)
+    if (!entry) return
+    setGuideVisible(entry.displayId, on === true)
+  })
   ipcMain.handle('overlay:setDisplacement', (_event, on: boolean) => {
     state.displacement = on === true
-    console.log(`[overlay] 常显模式：${state.displacement ? '开启' : '关闭'}`)
     broadcast()
     return mainPayload()
   })
@@ -928,12 +997,11 @@ function registerIpc() {
 function registerShortcuts() {
   // 兜底入口：组件锁定后完全穿透，只能靠热键或主窗口把它解锁回来
   const bind = (accelerator: string, handler: () => void) => {
+    // 热键被别的程序占用时注册失败：只能放弃（组件仍可从主窗口解锁）
     try {
-      if (!globalShortcut.register(accelerator, handler)) {
-        console.warn(`[overlay] 热键被占用，注册失败: ${accelerator}`)
-      }
-    } catch (err) {
-      console.warn(`[overlay] 热键注册异常: ${accelerator}`, err)
+      globalShortcut.register(accelerator, handler)
+    } catch {
+      // 同上
     }
   }
 
@@ -972,7 +1040,7 @@ export function initOverlay(options: OverlayHostOptions) {
   app.on('before-quit', () => {
     quitting = true
     stopCursorPoll()
-    saveStateNow()
+    saveStateSync()
     destroyAllOverlays()
     globalShortcut.unregisterAll()
   })
@@ -981,9 +1049,9 @@ export function initOverlay(options: OverlayHostOptions) {
 /** 主窗口关闭时调用：连同覆盖层一起收掉，避免 window-all-closed 迟迟不触发 */
 export function shutdownOverlay() {
   // 未启用（非 Windows 或尚未初始化）时必须直接返回：
-  // 否则 saveStateNow() 会把用户的 overlay.json 覆盖成空配置
+  // 否则 saveStateSync() 会把用户的 overlay.json 覆盖成空配置
   if (!initialized || quitting) return
   stopCursorPoll()
-  saveStateNow()
+  saveStateSync()
   destroyAllOverlays()
 }

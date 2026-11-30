@@ -1,11 +1,12 @@
-import { app, BrowserWindow } from 'electron'
-import os from 'node:os'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import { getPitAssist } from './pit-assist'
-import { spawn, type ChildProcess, execFile } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import { PauseDetector } from './pause-detect'
+import { onGameProcess, setFastProbe, startGameProbe } from './game-process'
+import { sameValue } from '../../src/overlay/sameValue'
 import { getMySplinePosition, getTrackInfo, getBroadcastMeta, getLeaderboard, type LeaderboardRow, getMyCurrentLapInvalid, getMySectorInfo } from './acc-broadcast'
 
 
@@ -225,7 +226,6 @@ const STALE_MS = 1200
 const SIM = process.env.CC_TELEMETRY_SIM === '1'
 
 let getWindows: () => BrowserWindow[] = () => []
-let lastSentJson = ''
 let lastLineAt = 0
 /** 收到过有效数据 */
 let active = false
@@ -247,9 +247,6 @@ export function setOverlayItemsActive(active: boolean) {
   const next = active === true
   if (next === overlayItemsActive) return
   overlayItemsActive = next
-  console.log(
-    '[telemetry] 遥测窗' + (next ? '有启用 -> 满足条件时开始监听' : '全部未启用 -> 停止监听数据'),
-  )
   applyMonitorState()
 }
 
@@ -315,9 +312,6 @@ export function setOverlaySmoothness(value: number): number {
   )
   if (next === smoothness) return smoothness
   smoothness = next
-  console.log(
-    `[telemetry] 遥测窗流畅度 = ${next}x（读取 ${Math.round(60 * next)}Hz / 推送 ${Math.round(30 * next)}Hz）`,
-  )
   // 读取器的间隔是启动参数 → 重启一次让它按新间隔轮询
   if (active) {
     if (restartTimer) {
@@ -334,51 +328,110 @@ export function setOverlaySmoothness(value: number): number {
   return smoothness
 }
 
+// ---------- 推送：增量 + 排行榜独立通道 ----------
+//
+// 三个 IPC 通道（preload 见 electron/preload/index.ts 的 overlay.onTelemetry / onLeaderboard）：
+//   · `telemetry:data`：只带**和上一次推送相比变了的字段**（30Hz × 流畅度节流；全没变就不发）。
+//     气温、车型、进站窗口这类准静态字段因此几乎不再上 IPC，踏板/转速这类高频字段照常每帧走。
+//   · `telemetry:leaderboard`：排行榜整表（主进程 0.5s 才重建一次，内容真变了才发）。
+//   · `telemetry:sync`（渲染侧 → 主进程）：覆盖层窗口加载完、订阅好之后请求一次**全量**，
+//     主进程回一份当前全量 + 排行榜，并把它记为"已同步"，此后只收增量。
+// ⚠️ 不能由主进程在建窗时主动推全量：页面还没加载完时发出的 IPC 会被直接丢掉，
+//    那个窗口就永远缺准静态字段（它们不变就不会再出现在增量里）。
+
+/** 已同步过的覆盖层窗口（webContents.id）；它们拥有的数据 == lastSent + lastLeaderboard */
+const syncedWindows = new Set<number>()
+let syncHandlerRegistered = false
+/** 上一次推送后，所有已同步窗口手里的字段值（增量的比较基准；不含排行榜） */
+let lastSent: Record<string, unknown> = {}
+const NO_LEADERBOARD: LeaderboardRow[] = []
+let lastLeaderboard: LeaderboardRow[] = NO_LEADERBOARD
+/** 排行榜的内容指纹：引用变了（0.5s 重建一次）才比较内容，2Hz 的序列化可以接受 */
+let lastLeaderboardJson = '[]'
+
+function liveWindows(): BrowserWindow[] {
+  const windows = getWindows().filter(win => !win.isDestroyed())
+  if (syncedWindows.size) {
+    const ids = new Set(windows.map(win => win.webContents.id))
+    syncedWindows.forEach(id => {
+      if (!ids.has(id)) syncedWindows.delete(id)
+    })
+  }
+  return windows
+}
+
 function publish(snapshot: TelemetrySnapshot) {
   // 流畅度倍率：推送抽帧（读取频率由读取器自己的轮询间隔决定）
   const now = Date.now()
   if (now - lastPushAt < Math.round(1000 / (30 * smoothness))) return
   lastPushAt = now
-  const windows = getWindows().filter(win => !win.isDestroyed())
-  if (!windows.length) return
 
-  const json = JSON.stringify(snapshot)
-  if (json === lastSentJson) return
-  lastSentJson = json
-
-  for (const win of windows) {
-    win.webContents.send('telemetry:data', snapshot)
+  // 增量照常计算（即便此刻没有窗口）：lastSent 必须始终等于"已同步窗口手里的数据"，
+  // 新窗口来要全量时直接给它 lastSent 就和其它窗口一致
+  const { leaderboard: rawBoard, ...fields } = snapshot
+  // 模拟源（CC_TELEMETRY_SIM）的快照没有排行榜
+  const leaderboard = rawBoard ?? NO_LEADERBOARD
+  const delta: Record<string, unknown> = {}
+  let changed = false
+  for (const key in fields) {
+    const value = (fields as Record<string, unknown>)[key]
+    if (sameValue(value, lastSent[key])) continue
+    delta[key] = value
+    lastSent[key] = value
+    changed = true
   }
+  let boardChanged = false
+  if (leaderboard !== lastLeaderboard) {
+    lastLeaderboard = leaderboard
+    const json = JSON.stringify(leaderboard)
+    if (json !== lastLeaderboardJson) {
+      lastLeaderboardJson = json
+      boardChanged = true
+    }
+  }
+  if (!changed && !boardChanged) return
+
+  for (const win of liveWindows()) {
+    if (!syncedWindows.has(win.webContents.id)) continue
+    if (changed) win.webContents.send('telemetry:data', delta)
+    if (boardChanged) win.webContents.send('telemetry:leaderboard', leaderboard)
+  }
+}
+
+/** 覆盖层窗口请求全量（页面加载/重载后各一次） */
+function handleSyncRequest(event: Electron.IpcMainEvent) {
+  const win = liveWindows().find(w => w.webContents.id === event.sender.id)
+  // 只给覆盖层窗口：管理面板（主窗口）里的组件也会订阅，但它显示的是预览样例，不能被真实数据冲掉
+  if (!win) return
+  syncedWindows.add(win.webContents.id)
+  // 还没有任何数据时什么都不发：下一次推送的增量相对空基准就是全量
+  if (Object.keys(lastSent).length > 0) win.webContents.send('telemetry:data', lastSent)
+  if (lastLeaderboard.length > 0) win.webContents.send('telemetry:leaderboard', lastLeaderboard)
 }
 
 /**
- * 数据停更 / ACC 退/ 读取器退/ 游戏暂停 * **按需求：保持界面上的最后一帧，不再往下推空状*（以前推 EMPTY 会把所有组件打回占位符）；
- * 同时游戏暂停"告诉宿主（覆盖层窗口可以据此整体隐藏遥测窗） */
-function markStale(reason: string) {
-  if (!stale) {
-    stale = true
-    if (active) {
-      console.log(`[telemetry] ${reason}，保持最后一帧数据不再更新`)
-    }
-  }
+ * 数据停更 / ACC 退出 / 读取器退出 / 游戏暂停：
+ * **按需求：保持界面上的最后一帧，不再往下推空状态**（以前推 EMPTY 会把所有组件打回占位符）；
+ * 同时把"游戏暂停"告诉宿主（覆盖层窗口可以据此整体隐藏遥测窗）。
+ * 停更期间游戏可能已经退出 → 进程探测切回 3s 一次。
+ */
+function markStale(_reason: string) {
+  stale = true
+  setFastProbe(true)
   pauseDetector.noData()
-  setPaused(true, reason)
+  setPaused(true)
 }
 
-/** 有新数据了：清掉停更/暂停标记，遥测窗可以恢复显示 */
+/** 有新数据了：清掉停更/暂停标记，遥测窗可以恢复显示；数据在流动 → 进程探测放宽到 30s 一次 */
 function markRunning() {
   stale = false
-  setPaused(false, '')
+  setFastProbe(false)
+  setPaused(false)
 }
 
-function setPaused(paused: boolean, reason: string) {
+function setPaused(paused: boolean) {
   if (paused === gamePaused) return
   gamePaused = paused
-  console.log(
-    paused
-      ? `[telemetry] 判定游戏已暂停（${reason}）`
-      : '[telemetry] 数据恢复，判定游戏已回到赛道',
-  )
   setGamePaused(paused)
 }
 
@@ -402,7 +455,6 @@ function handleReaderLine(line: string) {
   try {
     parsed = JSON.parse(text)
   } catch {
-    console.warn('[telemetry] 读取器输出无法解析', text.slice(0, 200))
     return
   }
 
@@ -568,151 +620,65 @@ function handleReaderLine(line: string) {
 
 /**
  * 游戏进程探测（用户要求）：**游戏没运行时就不监测数据**。
- *   · 游戏不在 → stopReader()（真·不轮询共享内存），并保持每 3s 探测
- *   · 游戏出现 → startReader()，一切按原有遥测窗逻辑走
- * 用异步 execFile（不阻塞主进程）；只在"游戏不在"时轮询，游戏在运行时完全不探测。
+ *   · 游戏不在 → stopReader()（真·不轮询共享内存），隐藏遥测窗
+ *   · 游戏出现 → 按"有没有启用的遥测窗"决定是否 startReader()
+ * 探测本身在 game-process.ts（全应用唯一一处 tasklist）；频率由这里的停更/恢复切换：
+ * 数据在流动 30s 一次，停更或没在读 3s 一次（markStale / markRunning / stopReader）。
  */
-// ⚠️ 进程名以 accConnector.ts 的 isAccRunning() 为准：ACC 的可执行文件是 AC2-Win64-Shipping.exe
-//（曾写成 ac2.exe → tasklist 永远匹配不到，导致"游戏在不在"判断失真）
-const GAME_EXE = 'AC2-Win64-Shipping.exe'
-const GAME_POLL_MS = 3_000
 let gameProcPresent = false
-let gamePollTimer: NodeJS.Timeout | null = null
-let gamePollBusy = false
-/**
- * 把 ACC 的进程优先级提到"高于标准"（用户要求）。
- *   · 用 os.setPriority：Windows 上映射到 SetPriorityClass；Above Normal = -7（Node 常量）
- *   · ⚠️ 不要用 PRIORITY_REALTIME：会饿死系统且需要管理员权限；想更激进就把下面改成 PRIORITY_HIGH
- *   · ACC 每次进赛道/换场次会自己把优先级改回标准/低于标准，所以这里**每轮探测都重设一次**
- *   · 任何失败（权限不足等）都只忽略，绝不影响其它功能
- */
-const GAME_PRIORITY = os.constants.priority.PRIORITY_ABOVE_NORMAL
-const ACC_PID_RE = /AC2-Win64-Shipping\.exe\s+(\d+)/i
-
-function boostGamePriority(stdout: string) {
-  const m = ACC_PID_RE.exec(String(stdout))
-  if (!m) return
-  const pid = Number(m[1])
-  if (!Number.isFinite(pid) || pid <= 0) return
-  try {
-    const cur = os.getPriority(pid)
-    if (cur === GAME_PRIORITY) return // 已是目标档位 → 不重复设（也就不刷日志）
-    os.setPriority(pid, GAME_PRIORITY)
-    console.log('[telemetry] ACC 优先级 ' + cur + ' -> ' + GAME_PRIORITY + ' (Above Normal, pid=' + pid + ')')
-  } catch (e) {
-    console.warn('[telemetry] ACC 优先级提升失败（已忽略）:', e)
-  }
-}
-
 /** 首次探测也要触发动作（否则"不在→不在"会被当成无变化而跳过） */
-let gamePollInit = false
+let gameProbeInit = false
 
-function pollGameProc() {
-  if (gamePollBusy) return
-  gamePollBusy = true
-  execFile(
-    'tasklist',
-    ['/FI', 'IMAGENAME eq ' + GAME_EXE, '/NH'],
-    { windowsHide: true },
-    (err, stdout) => {
-      gamePollBusy = false
-      const present = !err && String(stdout).toLowerCase().includes(GAME_EXE.toLowerCase())
-      // 每轮都试着把 ACC 提到"高于标准"（它自己会改回去，所以要持续重设）
-      if (present) boostGamePriority(String(stdout))
-      const first = !gamePollInit
-      gamePollInit = true
-      // ⚠️ 每次都上报（宿主侧 setAccRunning 自身幂等）：首次探测可能早于 initTelemetry 的回调接线，
-      //    那时候调的是空函数，只有"每次上报"才能保证接线后一定会生效
-      setAccRunning(present)
-      if (!first && present === gameProcPresent) return
-      gameProcPresent = present
-      // 只有"游戏在运行 + 至少一个遥测窗启用"才真正监听数据
-      applyMonitorState()
-      console.log(
-        '[telemetry] 游戏进程 ' + (present ? '已启动 -> 开始监测数据' : '已退出 -> 停止监测并隐藏遥测窗'),
-      )
-      if (present) {
-        // ⚠️ 这里**不要** stopGamePoll()：轮询必须持续（每 3s），否则一旦首次探测撞上"回调还没接线"，
-        //    就再也没机会上报了（踩过）。持续轮询 + setAccRunning 幂等 = 顺序无关、能自愈。
-        // 是否真正开始监听由 applyMonitorState() 决定（还要看有没有启用的遥测窗）
-        // 游戏起来了：交给原有的暂停检测去管理（先解除"隐藏"）
-        setGamePaused(false)
-      } else {
-        stopReader()
-        // 游戏没运行：**显式**走隐藏入口（销毁覆盖层窗口；state.items 不动，回来时原样恢复）
-        setGamePaused(true)
-      }
-    },
-  )
-}
-
-function startGamePoll() {
-  if (gamePollTimer) return
-  gamePollTimer = setInterval(pollGameProc, GAME_POLL_MS)
-  ;(gamePollTimer as unknown as { unref?: () => void }).unref?.()
-  pollGameProc()
-}
-
-function stopGamePoll() {
-  if (gamePollTimer) {
-    clearInterval(gamePollTimer)
-    gamePollTimer = null
+function handleGameProcess(present: boolean) {
+  const first = !gameProbeInit
+  gameProbeInit = true
+  // ⚠️ 每次都上报（宿主侧 setAccRunning 自身幂等）：首次探测可能早于 initTelemetry 的回调接线，
+  //    那时候调的是空函数，只有"每次上报"才能保证接线后一定会生效
+  setAccRunning(present)
+  if (!first && present === gameProcPresent) return
+  gameProcPresent = present
+  // 只有"游戏在运行 + 至少一个遥测窗启用"才真正监听数据
+  applyMonitorState()
+  if (present) {
+    // 游戏起来了：交给原有的暂停检测去管理（先解除"隐藏"）
+    setGamePaused(false)
+  } else {
+    stopReader()
+    // 游戏没运行：**显式**走隐藏入口（销毁覆盖层窗口；state.items 不动，回来时原样恢复）
+    setGamePaused(true)
   }
 }
 
 function startReader() {
   if (SIM || child) return
   const exe = readerPath()
-  if (!existsSync(exe)) {
-    console.warn(
-      `[telemetry] 共享内存读取器不存在: ${exe}（开发环境先跑 pnpm build:reader）`,
-    )
-    return
-  }
+  // 读取器不存在（开发环境先跑 pnpm build:reader）
+  if (!existsSync(exe)) return
 
   childStartedAt = Date.now()
+  // stderr 只是读取器的自检输出：直接丢弃（'ignore'），不能接成管道又不读，否则缓冲区满了会卡住读取器
   const proc = spawn(exe, [], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-      // 遥测窗流畅度 → 读取器轮询间隔（读取器读这个环境变量，见 acc-shm-reader.cs）
-      env: { ...process.env, CC_READER_INTERVAL_MS: String(readerIntervalMs()) },
-    })
-
-    // 读取器也降到「低于正常」（用户要求）：它只是轮询共享内存，不该跟游戏抢 CPU 调度。
-    // 失败只打日志（权限/进程已退出都忽略），绝不影响数据读取。
-    try {
-      if (proc.pid) {
-        os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
-        console.log('[telemetry] 读取器已设为「低于正常」 priority pid=' + proc.pid)
-      }
-    } catch (e) {
-      console.warn('[telemetry] 读取器优先级设置失败（已忽略）:', e)
-    }
+    stdio: ['ignore', 'pipe', 'ignore'],
+    windowsHide: true,
+    // 遥测窗流畅度 → 读取器轮询间隔（读取器读这个环境变量，见 acc-shm-reader.cs）
+    env: { ...process.env, CC_READER_INTERVAL_MS: String(readerIntervalMs()) },
+  })
   child = proc
 
   const rl = readline.createInterface({ input: proc.stdout! })
   rl.on('line', handleReaderLine)
 
-  proc.stderr?.on('data', data => {
-    const text = String(data).trim()
-    if (text) console.log('[telemetry] ' + text)
-  })
+  // 启动失败（被拦截等）会紧接着触发 exit，由下面的退避重启处理
+  proc.on('error', () => {})
 
-  proc.on('error', err => {
-    console.error('[telemetry] 读取器启动失败', err.message)
-  })
-
-  proc.on('exit', code => {
+  proc.on('exit', () => {
     if (rl) rl.close()
     child = null
     markStale('读取器退出')
-    console.warn(`[telemetry] 读取器退出 code=${code}，稍后重启`)
     // 刚起来就退出：多半是缺文件/被拦截，退避久一点，避免打转
     const delay = Date.now() - childStartedAt < 2000 ? 5000 : 1000
     restartTimer = setTimeout(startReader, delay)
   })
-
-  console.log(`[telemetry] 已启动共享内存读取器: ${exe}`)
 }
 
 function stopReader() {
@@ -726,6 +692,8 @@ function stopReader() {
     proc.removeAllListeners('exit')
     proc.kill()
   }
+  // 不读数据了 → 也就不再有"数据在流动"的证据，进程探测回到 3s 一次
+  setFastProbe(true)
 }
 
 /**
@@ -752,9 +720,7 @@ function watchdog() {
     Date.now() - lastReaderRestartAt > READER_REOPEN_BACKOFF_MS
   ) {
     lastReaderRestartAt = Date.now()
-    console.log(
-      `[telemetry] 数据停更 ${Math.round(idle / 1000)}s，重启读取器以重新打开共享内存（换场次/回菜单后常见）`,
-    )
+    // 数据停更太久：重启读取器以重新打开共享内存（换场次/回菜单后常见）
     if (restartTimer) {
       clearTimeout(restartTimer)
       restartTimer = null
@@ -928,17 +894,21 @@ export function initTelemetry(opts: {
   if (process.platform !== 'win32') return
   getWindows = opts.getWindows
   if (opts.onPausedChange) setGamePaused = opts.onPausedChange
-    if (opts.onAccRunningChange) setAccRunning = opts.onAccRunningChange
-    // 首次探测可能在本行之前就跑完了（startReader 在更早的位置被调用）→ 这里补报一次当前结果
-    setAccRunning(gameProcPresent)
-    // 直接启动"游戏是否在运行"的持续轮询（不挂在 startReader 里：它可能因 child 已存在而 early-return）
-    startGamePoll()
-    // 按当前"是否有启用的遥测窗"再判定一次（覆盖层可能先于遥测初始化完成）
-    applyMonitorState()
+  if (opts.onAccRunningChange) setAccRunning = opts.onAccRunningChange
+  if (!syncHandlerRegistered) {
+    syncHandlerRegistered = true
+    ipcMain.on('telemetry:sync', handleSyncRequest)
+  }
+  // 首次探测可能在本行之前就跑完了（ACC Connector 更早启动了共享探测）→ 这里补报一次当前结果
+  setAccRunning(gameProcPresent)
+  // "游戏是否在运行"的持续探测（共享，game-process.ts；不挂在 startReader 里：它可能因 child 已存在而 early-return）
+  onGameProcess(handleGameProcess)
+  startGameProbe()
+  // 按当前"是否有启用的遥测窗"再判定一次（覆盖层可能先于遥测初始化完成）
+  applyMonitorState()
 
   lastLineAt = Date.now()
   if (SIM) {
-    console.log('[telemetry] 使用模拟数据源（CC_TELEMETRY_SIM=1）')
     if (simTimer) return
     simTimer = setInterval(() => publish(readSim(SIM_TICK_MS / 1000)), SIM_TICK_MS)
   } else {

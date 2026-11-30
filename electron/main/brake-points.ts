@@ -6,8 +6,8 @@
  *
  * 规矩：
  *   · **只在更快时覆盖**（"有历史数据就只被更快圈替换"），判定复用渲染侧的纯函数 `recordLap`
- *   · 改动后 **800ms 合并写一次**（先写 `.tmp` 再 rename，避免断电留下半截文件）
- *   · 读写失败**永不抛异常**，只打日志（坏了就当没有历史数据，界面走 NO DATA）
+ *   · 改动后 **800ms 合并写一次**（先写 `.tmp` 再 rename，避免断电留下半截文件）；平时一律异步写，只有退出路径同步
+ *   · 读写失败**永不抛异常**（坏了就当没有历史数据，界面走 NO DATA）
  */
 import { app, ipcMain } from 'electron'
 import fs from 'node:fs'
@@ -74,16 +74,14 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null
 let loaded = false
 
 const filePath = () => path.join(app.getPath('userData'), FILE_NAME)
-/** ASCII 日志（GBK 终端会把中文糊掉并吃掉字节）*/
-const log = (msg: string) => console.log('[brake-points] ' + msg)
 
-/** 从磁盘读；任何异常都降级成空表 */
+/** 从磁盘读；任何异常都降级成空表（坏了就当没有历史数据，界面走 NO DATA） */
 function load(): void {
   if (loaded) return
   loaded = true
   const p = filePath()
   try {
-    if (!fs.existsSync(p)) { log('no file yet: ' + p); return }
+    if (!fs.existsSync(p)) return
     const raw = fs.readFileSync(p, 'utf8')
     const parsed = JSON.parse(raw) as { records?: Record<string, { lapMs?: unknown; points?: unknown; brakeAt?: unknown; updatedAt?: unknown }> }
     const records = parsed?.records ?? {}
@@ -101,43 +99,70 @@ function load(): void {
     }
     store = next
     updatedAtByKey = stamps
-    log('loaded ' + Object.keys(next).length + ' record(s) from ' + p)
-  } catch (err) {
-    log('load failed (treat as empty): ' + (err instanceof Error ? err.message : String(err)))
+  } catch {
     store = {}
     updatedAtByKey = {}
   }
 }
 
+/** 落盘内容：每次写的时候现取，保证写进去的是最新的表 */
+function buildPayload(): string {
+  const records: Record<string, BrakePointRecord> = {}
+  for (const [key, v] of Object.entries(store)) {
+    records[key] = { lapMs: v.lapMs, points: v.points, updatedAt: updatedAtByKey[key] ?? Date.now() }
+  }
+  return JSON.stringify({ version: 1, records }, null, 2)
+}
+
 /**
- * 落盘：先写 `.tmp` 再 rename；**rename 失败就退回直接覆盖写**（Windows 上目标被占用时 rename 会失败）。
- * 返回是否写成功 —— 结果会回传给渲染侧显示，便于定位"记了但没落盘"。
+ * 异步落盘（平时都走这条，不阻塞主进程）：先写 `.tmp` 再 rename；
+ * **rename 失败就退回直接覆盖写**（Windows 上目标被占用时 rename 会失败）。
+ * 多次写入串成一条链，保证后写的一定覆盖先写的。返回是否写成功。
  */
-function flush(): boolean {
+let writeChain: Promise<boolean> = Promise.resolve(true)
+
+function flushAsync(): Promise<boolean> {
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
+  const run = async (): Promise<boolean> => {
+    const p = filePath()
+    const payload = buildPayload()
+    try {
+      await fs.promises.writeFile(p + '.tmp', payload, 'utf8')
+      await fs.promises.rename(p + '.tmp', p)
+      return true
+    } catch {
+      try {
+        await fs.promises.writeFile(p, payload, 'utf8')
+        return true
+      } catch {
+        return false
+      }
+    }
+  }
+  writeChain = writeChain.then(run, run)
+  return writeChain
+}
+
+/** 同步落盘：**只给退出路径用**（进程马上要结束，异步写可能来不及完成） */
+function flushSync(): boolean {
   if (saveTimer) {
     clearTimeout(saveTimer)
     saveTimer = null
   }
   const p = filePath()
-  const tmp = p + '.tmp'
-  const records: Record<string, BrakePointRecord> = {}
-  for (const [key, v] of Object.entries(store)) {
-    records[key] = { lapMs: v.lapMs, points: v.points, updatedAt: updatedAtByKey[key] ?? Date.now() }
-  }
-  const payload = JSON.stringify({ version: 1, records }, null, 2)
+  const payload = buildPayload()
   try {
-    fs.writeFileSync(tmp, payload, 'utf8')
-    fs.renameSync(tmp, p)
-    log('saved ' + Object.keys(records).length + ' record(s) -> ' + p)
+    fs.writeFileSync(p + '.tmp', payload, 'utf8')
+    fs.renameSync(p + '.tmp', p)
     return true
-  } catch (err) {
-    log('rename failed: ' + (err instanceof Error ? err.message : String(err)) + ' ; fallback to direct write')
+  } catch {
     try {
       fs.writeFileSync(p, payload, 'utf8')
-      log('saved (direct) ' + Object.keys(records).length + ' record(s) -> ' + p)
       return true
-    } catch (err2) {
-      log('save failed: ' + (err2 instanceof Error ? err2.message : String(err2)))
+    } catch {
       return false
     }
   }
@@ -147,7 +172,7 @@ function scheduleSave(): void {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     saveTimer = null
-    flush()
+    void flushAsync()
   }, SAVE_DEBOUNCE_MS)
 }
 
@@ -179,26 +204,26 @@ export interface RecordResult {
 
 /**
  * 记录一圈：**没有记录就写入，已有记录只被更快圈覆盖**（用户要求）。
- * 每条记录就是一圈成绩，频率极低 → **立即落盘**（不走 800ms 合并写），并把结果回传给渲染侧。
+ * 每条记录就是一圈成绩，频率极低 → **立即落盘**（异步，不走 800ms 合并写），并把结果回传给渲染侧。
  */
-export function recordBrakePoint(
+export async function recordBrakePoint(
   key: string | null,
   lapMs: number | null | undefined,
   points: unknown,
-): RecordResult {
+): Promise<RecordResult> {
   load()
   const file = filePath()
   const next = mergeRecord(store, key, lapMs, points)
   if (next == null || key == null) return { ok: false, saved: false, file }
   store = next
   updatedAtByKey[key] = Date.now()
-  const saved = flush()
+  const saved = await flushAsync()
   return { ok: true, saved, file }
 }
 
-/** 退出前同步落盘 */
+/** 退出前同步落盘（还有合并写在排队时） */
 export function flushBrakePoints(): void {
-  if (saveTimer) flush()
+  if (saveTimer) flushSync()
 }
 
 /**
@@ -211,5 +236,4 @@ export function initBrakePoints(): void {
   ipcMain.handle('brakePoints:record', (_e, key: string | null, lapMs: number, points: number[]) =>
     recordBrakePoint(key, lapMs, points),
   )
-  log('ipc registered')
 }

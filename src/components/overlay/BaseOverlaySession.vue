@@ -141,7 +141,11 @@ const windowSessionTotalMs = computed(() => {
 
 /** 窗口计划：开启/关闭时刻（本节已过 ms）+ 当前是否开启 + 剩余 ms */
 
+/** Graphic ACC_SESSION_TYPE：2 = 正赛（进站窗口只在正赛显示）*/
+const RACE_SESSION = 2
 const pitWindowPlan = computed(() => {
+  // 只有正赛才有进站窗口：练习/排位一律不显示（用户要求）
+  if (tm.session !== RACE_SESSION) return null
   const total = windowSessionTotalMs.value
   const s = tm.pitWindowStart
   const e = tm.pitWindowEnd

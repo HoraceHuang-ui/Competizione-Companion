@@ -253,6 +253,9 @@ const unsubSample = onTelemetrySample(snapshot => {
   stint.value = advanceStint(stint.value, {
     laps: snapshot.completedLaps,
     dtMs,
+    // 主判据：stint 剩余时长（回升 = 进了新 stint / 换人）；进站只作辅助
+    stintTimeLeftMs: snapshot.driverStintTimeLeft ?? null,
+    carLocation: snapshot.carLocation ?? null,
   })
 })
 

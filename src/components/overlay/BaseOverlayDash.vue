@@ -23,6 +23,8 @@ import {
   pitLimitStates,
   type LampState,
 } from '@/overlay/rpmLamps'
+import { redlineFor } from '@/overlay/rpmRedline'
+import carData from '@/utils/carData'
 import { flagChips } from '@/overlay/flags'
 import {
   advanceFuelLaps,
@@ -45,6 +47,7 @@ import {
   distanceToNextPoint,
   type BrakeStore,
 } from '@/overlay/brakePoint'
+import { brakeStore } from '@/overlay/brakeRecorder'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{ item: OverlayItem }>()
@@ -127,19 +130,8 @@ const pitLimit = computed(() => hasData.value && tm.pitLimiterOn === 1)
  * localStorage `cc.rpmRedlineByCar`，这里读同一份；都没有就用默认 8000。
  */
 const RPM_REDLINE_DEFAULT = 8000
-const redlineRpm = computed(() => {
-  const car = tm.carModel
-  if (!car) return RPM_REDLINE_DEFAULT
-  try {
-    const raw = localStorage.getItem('cc.rpmRedlineByCar')
-    if (!raw) return RPM_REDLINE_DEFAULT
-    const map = JSON.parse(raw) as Record<string, number>
-    const v = Number(map?.[car])
-    return Number.isFinite(v) && v > 0 ? v : RPM_REDLINE_DEFAULT
-  } catch {
-    return RPM_REDLINE_DEFAULT
-  }
-})
+/** 红线：走共享模块（面板/转速窗改了这里立刻跟着变，灯也一起变）*/
+const redlineRpm = computed(() => redlineFor(tm.carModel))
 /** 满槽 = 红线 + 800rpm（用户要求）*/
 const rpmFullScale = computed(() => redlineRpm.value + 800)
 
@@ -279,11 +271,43 @@ const absText = computed(() => levelText(tm.absLevel))
  * 斜率正好 1、偏移恒定 +0.14，所以这里减掉偏移再乘 100 显示成百分比（不带 % 号）。
  * ⚠️ 这个 0.14 是实测标定值：如果换车/换赛道后发现整体偏了一个固定量，改这一个常量即可。
  */
+/**
+ * 刹车比（BB）显示。
+ * ⚠️ ACC 返回的 `brakeBias` 是**相对于该车最小刹车比的增量**，不是绝对值 ——
+ * 不同车的最小刹车比不同（`src/utils/carData.js` 里每辆车的 `brakeBiasMin`），
+ * 所以显示值 = 该车 `brakeBiasMin` + 返回的增量；查不到数据按 50.0 处理（用户要求）。
+ */
+const BB_MIN_DEFAULT = 50.0
+/** f() 的映射参数：与原实现完全一致，别动 */
 const BB_OFFSET = 0.14
+/** f() 拟合时那台车的最小刹车比（实测 min=50 的车 f(v) 与游戏完全一致）*/
+const BB_BASE_CAR_MIN = 50.0
+/** 车型 → 最小刹车比（懒建表，只算一次）*/
+let brakeBiasMinMap: Record<string, number> | null = null
+function brakeBiasMinOf(model: string | null | undefined): number {
+  if (!model) return BB_MIN_DEFAULT
+  if (brakeBiasMinMap == null) {
+    const map: Record<string, number> = {}
+    for (const group of Object.values(carData as Record<string, Record<string, unknown>>)) {
+      for (const [key, car] of Object.entries(group ?? {})) {
+        const v = Number((car as { brakeBiasMin?: number } | null)?.brakeBiasMin)
+        if (Number.isFinite(v) && v > 0) map[key] = v
+      }
+    }
+    brakeBiasMinMap = map
+  }
+  const v = Number(brakeBiasMinMap[model])
+  return Number.isFinite(v) && v > 0 ? v : BB_MIN_DEFAULT
+}
 const bbText = computed(() => {
   const v = tm.brakeBias
   if (v == null || !Number.isFinite(v)) return '--'
-  return ((v - BB_OFFSET) * 100).toFixed(1)
+  const min = brakeBiasMinOf(tm.carModel)
+  // f(v) 本身是绝对值（实测：min=50 的车 → 61.4 与游戏一致），
+  // 所以对不同 min 的车只需按 (该车 min − 拟合基准 50) 平移
+  const shown = (v - BB_OFFSET) * 100 + (min - BB_BASE_CAR_MIN)
+  if (!Number.isFinite(shown)) return '--'
+  return shown.toFixed(1)
 })
 /** 介入标志（Physics 204/252，实测只出现 0/1）——只决定配色 */
 const tcActive = computed(() => hasData.value && tm.tc > 0)
@@ -293,7 +317,8 @@ const absActive = computed(() => hasData.value && tm.abs > 0)
 // BRAKE：距下一个刹车点（与「刹车点」窗同一份历史数据）
 // ---------------------------------------------------------------------------
 const MIRROR_KEY = 'cc.brakePoints.v1'
-const records = ref<BrakeStore>({})
+// 记录表由 brakeRecorder 统一维护（采集与落盘都在那边）→ 这里直接读，实时更新
+const records = brakeStore
 interface IpcBridge {
   invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
 }

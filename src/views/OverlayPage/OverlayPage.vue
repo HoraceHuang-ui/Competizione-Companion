@@ -96,49 +96,11 @@ function onToggleDisplacement(next: boolean) {
   void window.overlay?.setDisplacement?.(next)
 }
 
-/**
- * 全部显示：**所有**注册组件都有实例且可见才算开；
- * 只要有一个隐藏 / 未创建（含"有的显示有的没显示"的混合态）都显示为关（用户要求）。
- */
-const allShown = computed(
-  () => widgets.value.length > 0 && widgets.value.every(w => !!w.item?.visible),
-)
-
-/**
- * 全部显示开关：开 = 没有实例的组件逐个补齐（addItem 会把已存在的复用并设为可见），
- * 再把剩下"有实例但隐藏"的一次性设为可见；关 = 全部只改 visible，
- * 位置 / 大小 / 透明度都保留（与单个组件的「显示」开关同一语义）。
- */
-async function onToggleShowAll(next: boolean) {
-  if (!next) {
-    const patches = state.value.items.map(i => ({ id: i.id, patch: { visible: false } }))
-    if (patches.length) {
-      const payload = await window.overlay?.updateItems(patches)
-      if (payload) state.value = payload
-    }
-    return
-  }
-  let latest = state.value
-  for (const def of OVERLAY_WIDGETS) {
-    if (latest.items.some(i => i.widget === def.id)) continue
-    const forced = forcedSettingsOf(def.id)
-    const payload = await window.overlay?.addItem({
-      widget: def.id,
-      baseWidth: def.defaultSize.width,
-      baseHeight: def.defaultSize.height,
-      // 强制设置里带默认透明度的（全屏刹车 50%），新增时就按它来
-      ...(forced ? { opacity: forced.opacity.default } : {}),
-    })
-    if (payload) latest = payload
-  }
-  const patches = latest.items
-    .filter(i => !i.visible)
-    .map(i => ({ id: i.id, patch: { visible: true } }))
-  if (patches.length) {
-    const payload = await window.overlay?.updateItems(patches)
-    if (payload) latest = payload
-  }
-  state.value = latest
+// 总开关独立于每个组件的 visible。快捷键和面板都通过主进程广播同步。
+const hideAll = computed(() => !state.value.enabled)
+function onToggleHideAll(event: Event) {
+  const hidden = (event.target as HTMLInputElement).checked
+  void window.overlay?.setEnabled(!hidden)
 }
 
 // 「遥测窗流畅度」「暂停时隐藏遥测窗」两项原在设置页，按用户要求移到这里
@@ -598,21 +560,24 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- 「总设置」：全部显示 / 流畅度 / 暂停时隐藏（与单个组件无关的全局开关） -->
+          <!-- 「总设置」：隐藏全部 / 流畅度 / 暂停时隐藏（与单个组件无关的全局开关） -->
           <ScrollWrapper v-if="isGeneral" class="flex-1 min-h-0 pr-2">
             <div class="settings-col flex flex-col gap-5">
               <div class="flex flex-row items-center justify-between gap-3">
                 <div class="flex flex-row items-center gap-1">
-                  <span class="opacity-80">{{ t('overlay.showAll') }}</span>
-                  <mdui-tooltip :content="t('overlay.showAllTip')">
+                  <span class="opacity-80">{{ t('overlay.hideAll') }}</span>
+                  <kbd class="ml-2 text-sm opacity-70">Ctrl+Alt+H</kbd>
+                  <mdui-tooltip :content="t('overlay.hideAllTip')">
                     <mdui-button-icon>
                       <mdui-icon-help-outline--rounded></mdui-icon-help-outline--rounded>
                     </mdui-button-icon>
                   </mdui-tooltip>
                 </div>
                 <mdui-switch
-                  :checked="allShown"
-                  @change="onToggleShowAll($event.target.checked)"
+                  :aria-label="t('overlay.hideAll')"
+                  aria-keyshortcuts="Control+Alt+H"
+                  :checked="hideAll"
+                  @change="onToggleHideAll"
                 ></mdui-switch>
               </div>
 

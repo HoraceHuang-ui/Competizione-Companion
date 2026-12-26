@@ -1,5 +1,5 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron'
-import { setOverlaySmoothness } from './telemetry'
+import { setOverlayItemsActive, setOverlaySmoothness } from './telemetry'
 import path from 'node:path'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
@@ -20,10 +20,8 @@ import { itemHitRect, rectContains } from '../../src/overlay/geometry'
 // 同时 forward 会把 mousemove 送进渲染进程，渲染层据此做命中检测，只在光标真的落在
 // 「未锁定」组件上时切回可交互状态。锁定的组件因此完全穿透。
 //
-// 置顶：Windows 上 level 必须给 'screen-saver'。默认的 'floating' 会让 Electron 额外
-// 调一次 SetWindowPos 把窗口塞到任务栏之下，打不过全屏应用；并且别的置顶程序会在激活
-// 切换时重新把自己抬上去（此时 isAlwaysOnTop() 仍为 true，没有事件可监听），所以要
-// 周期性无条件重断言。参考实现：https://github.com/kizuna-ai-lab/sokuji/pull/338
+// 使用 pop-up-menu 层级。其它应用可能抢到前面，此时 isAlwaysOnTop() 仍为 true，
+// 因此保留每 5 秒一次的置顶心跳。
 // ---------------------------------------------------------------------------
 
 const STATE_FILE = 'overlay.json'
@@ -63,6 +61,7 @@ export interface OverlayItem {
 }
 
 export interface OverlayState {
+  /** 总设置「隐藏全部」对应 enabled=false，单个组件的 visible 独立保存。 */
   enabled: boolean
   /**
    * 游戏暂停（或没有数据）时是否整体隐藏所有遥测窗，默认开启。
@@ -110,9 +109,7 @@ interface OverlayEntry {
 }
 let state: OverlayState = { enabled: true, hideWhenPaused: true, displacement: false, items: [] }
 /** 遥测侧判定的"游戏暂停 / 没有数据"（运行时状态，不落盘） */
-let gamePaused = false
-/** ACC 进程是否在运行（游戏没运行时**无条件**隐藏遥测窗，不受 hideWhenPaused 约束）。初值 false：先隐藏，等探测确认游戏在运行再显示（避免启动瞬间闪一下） */
-let accRunning = false
+let gamePaused = true
 let hostOptions: OverlayHostOptions | null = null
 let initialized = false
 let saveTimer: NodeJS.Timeout | null = null
@@ -460,8 +457,7 @@ function reassertOnTop(entry: OverlayEntry) {
   if (!win || win.isDestroyed()) return
   // 不可见时不做 z-order 操作
   if (!win.isVisible() || win.isMinimized()) return
-  win.// 层级降一档：'screen-saver' 会抢走游戏的独占全屏（实测 160fps→60fps 的主因），用 'pop-up-menu' 够用
-  setAlwaysOnTop(true, 'pop-up-menu')
+  win.setAlwaysOnTop(true, 'pop-up-menu')
 }
 
 function applyInteractive(entry: OverlayEntry, interactive: boolean) {
@@ -613,8 +609,7 @@ function createOverlayWindow(displayId: number) {
   }
   entries.set(displayId, entry)
 
-  win.// 层级降一档：'screen-saver' 会抢走游戏的独占全屏（实测 160fps→60fps 的主因），用 'pop-up-menu' 够用
-  setAlwaysOnTop(true, 'pop-up-menu')
+  win.setAlwaysOnTop(true, 'pop-up-menu')
   win.setIgnoreMouseEvents(true, { forward: true })
   if (process.platform !== 'win32') {
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
@@ -649,6 +644,7 @@ function destroyEntry(entry: OverlayEntry, _reason = '') {
     clearInterval(entry.heartbeat)
     entry.heartbeat = null
   }
+  setGuideVisible(entry.displayId, false)
   entries.delete(entry.displayId)
   if (!entry.win.isDestroyed()) entry.win.destroy()
 }
@@ -672,39 +668,14 @@ export function getOverlayWindows(): BrowserWindow[] {
 function isSuppressed() {
   // 常显模式优先于一切抑制：摆位时（多半游戏没开 / 暂停中）也要看到每个遥测窗
   if (state.displacement) return false
-  // 游戏没运行 → 无条件隐藏（用户要求：不受「游戏暂停时隐藏遥测窗」开关影响）
-  if (!accRunning) return true
   return state.hideWhenPaused && gamePaused
 }
 
-/**
- * 遥测侧通知：游戏是否暂停 / 是否还有数据。
- * 状态变化时重新对齐窗口（暂停 → 销毁所有遥测窗；恢复 → 按原配置重建）。
- */
-// 反向依赖是安全的：telemetry.ts 不 import overlay.ts（单向，不成环）
-import { setOverlayItemsActive } from './telemetry'
-
-/**
- * ACC 是否在运行（由遥测侧的进程探测驱动）。
- * 游戏未运行 → 隐藏全部遥测窗（**无条件**，不看 hideWhenPaused）；运行 → 按原逻辑恢复。
- * 复用 setGamePaused 那条刷新路径：先把内部标志强制置反，再设回原值，确保它的"无变化就返回"不会拦住刷新。
- */
-export function setAccRunning(running: boolean) {
-  const next = running === true
-  if (next === accRunning) return
-  accRunning = next
-  // ⚠️ 直接调 syncWindows()：它的判据是 state.enabled && !isSuppressed()，为假就销毁全部覆盖层窗口。
-  //    不要绕 setGamePaused —— 那只是设标志，syncWindows() 全文只有两处调用点，不一定会被触发到（踩过）。
-  syncWindows()
-  // 顺带广播一次：面板的 paused 字段与覆盖层的可视条目都会跟着更新
-  broadcast()
-}
-
+/** 仅根据数据暂停状态与用户设置控制窗口。 */
 export function setGamePaused(paused: boolean) {
   const next = paused === true
   if (next === gamePaused) return
   gamePaused = next
-  syncWindows()
   broadcast()
 }
 
@@ -893,6 +864,13 @@ function setGuideVisible(displayId: number, on: boolean): void {
   if (win && !win.isDestroyed()) win.hide()
 }
 
+// 面板和全局快捷键共用这一个入口，避免改写组件选择、位置和自定义参数。
+function setOverlayEnabled(enabled: boolean) {
+  if (state.enabled === enabled) return
+  state.enabled = enabled
+  broadcast()
+}
+
 function registerIpc() {
   ipcMain.handle('overlay:getState', event => {
     const entry = entryOfSender(event.sender)
@@ -942,8 +920,7 @@ function registerIpc() {
   )
 
   ipcMain.handle('overlay:setEnabled', (_event, enabled: boolean) => {
-    state.enabled = enabled !== false
-    broadcast()
+    setOverlayEnabled(enabled !== false)
     return mainPayload()
   })
 
@@ -1005,6 +982,8 @@ function registerShortcuts() {
     }
   }
 
+  bind('CommandOrControl+Alt+H', () => setOverlayEnabled(!state.enabled))
+
   // 锁定后组件完全穿透，悬浮不出控制条，只能靠外部入口（Ctrl+Alt+L）**切换**锁定/解锁。
   // 用户要求：**一律全部**切换，不再区分"光标压着哪个组件"。
   bind('CommandOrControl+Alt+L', () => {
@@ -1037,7 +1016,7 @@ export function initOverlay(options: OverlayHostOptions) {
   screen.on('display-removed', () => broadcast())
   screen.on('display-metrics-changed', () => broadcast())
 
-  app.on('before-quit', () => {
+  app.once('before-quit', () => {
     quitting = true
     stopCursorPoll()
     saveStateSync()

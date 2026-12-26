@@ -41,7 +41,12 @@ function probe() {
     { windowsHide: true, timeout: 5_000 },
     (err, stdout) => {
       busy = false
-      running = !err && String(stdout).toLowerCase().includes(GAME_EXE.toLowerCase())
+      // 超时、启动失败和空输出都没有提供进程退出的证据。
+      if (err || !stdout.trim()) {
+        schedule()
+        return
+      }
+      running = stdout.toLowerCase().includes(GAME_EXE.toLowerCase())
       // 每次都通知（监听方自身幂等）：订阅可能晚于首次探测，只有"每次上报"才保证接线后一定生效
       listeners.forEach(listener => listener(running))
       schedule()

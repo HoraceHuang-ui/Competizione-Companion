@@ -1,17 +1,18 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { getPitAssist } from './pit-assist'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import { PauseDetector } from './pause-detect'
-import { onGameProcess, setFastProbe, startGameProbe } from './game-process'
+import { isGameRunning, onGameProcess, setFastProbe, startGameProbe } from './game-process'
 import { sameValue } from '../../src/overlay/sameValue'
+import { FrameClock } from '../../src/overlay/frameClock'
+import { initBroadcast, stopBroadcast, type BroadcastOptions } from './acc-broadcast'
 import { getMySplinePosition, getTrackInfo, getBroadcastMeta, getLeaderboard, type LeaderboardRow, getMyCurrentLapInvalid, getMySectorInfo } from './acc-broadcast'
 
 
 // ---------------------------------------------------------------------------
-// ACC 遥测：主进程按 ~60Hz 广播给覆盖层窗口
+// ACC 遥测：主进程按 ~30Hz 广播给覆盖层窗口
 //
 // 📌 字段偏移 / 单位 / 加字段步骤：见仓库根目录 ACC-遥测数据参考.md（AGENTS.md 也指向它）
 // 数据源是 native/shm-reader/acc-shm-reader.cs 编译出的小读取器（native/out/
@@ -31,7 +32,7 @@ import { getMySplinePosition, getTrackInfo, getBroadcastMeta, getLeaderboard, ty
 // 退出与暂停检测：共享内存不会告诉你游戏关了（句柄还在、数据冻结），所以除了
 // 读取器自己的 active 标志，这里还有一道「停更看门狗」——超过 STALE_MS 没收到
 // 新数据就判定停更（ACC-接口文档调研.md §6.3）。
-// **判定停更后只打日志、不推空快照**：界面保持最后一帧（用户要求），
+// **判定停更后只标记停更、不推空快照**：界面保持最后一帧（用户要求），
 // 免得 ACC 一退到菜单，所有组件就变回占位符。
 // 开预览：CC_TELEMETRY_SIM=1 时改用内置模拟源（不启动读取器）。
 // ---------------------------------------------------------------------------
@@ -227,21 +228,14 @@ const SIM = process.env.CC_TELEMETRY_SIM === '1'
 
 let getWindows: () => BrowserWindow[] = () => []
 let lastLineAt = 0
-/** 收到过有效数据 */
-let active = false
-/** 数据已停更 / 游戏暂停；只用于日志与内部判断，界面保持最后一帧不再刷新 */
-let stale = false
+let stale = true
 /** 游戏暂停状态；变化时通知宿主（覆盖层据此隐藏/恢复遥测窗） */
-let gamePaused = false
+let gamePaused = true
 let setGamePaused: (paused: boolean) => void = () => {}
-/** ACC 是否在运行（宿主据此**无条件**隐藏/恢复遥测窗） */
-let setAccRunning: (running: boolean) => void = () => {}
-
-/**
- * 覆盖层侧上报：**是否有任何遥测窗被启用**（用户要求）。
- * 没有任何窗启用时即使游戏在运行也**不监听数据**；至少一个启用且游戏在运行才开始。
- */
-let overlayItemsActive = true
+let broadcastConfig: BroadcastOptions['config'] | null = null
+let unsubscribeGame: (() => void) | null = null
+let gameProcPresent = false
+let overlayItemsActive = false
 
 export function setOverlayItemsActive(active: boolean) {
   const next = active === true
@@ -251,11 +245,20 @@ export function setOverlayItemsActive(active: boolean) {
 }
 
 /** 是否该监听数据：**游戏在运行** 且 **至少有一个遥测窗启用** */
+function shouldRead() {
+  return !SIM && !!unsubscribeGame && gameProcPresent && overlayItemsActive
+}
+
 function applyMonitorState() {
-  if (gameProcPresent && overlayItemsActive) {
+  if (SIM || !unsubscribeGame) return
+  if (shouldRead()) {
+    // 覆盖层根组件始终采集刹车点，即使只开启挡位窗也需要广播中的赛道位置。
+    if (broadcastConfig) initBroadcast({ config: broadcastConfig })
     startReader()
   } else {
     stopReader()
+    void stopBroadcast()
+    markStale('游戏退出或所有遥测窗已关闭')
   }
 }
 
@@ -284,7 +287,7 @@ let childStartedAt = 0
 // ---------- 广播 ----------
 
 /**
- * 遥测窗流畅度倍率（用户设置项）：0.3 ~ 1.0，默认 0.5。
+ * 遥测窗流畅度倍率（用户设置项）：0.3 ~ 1.0，默认 1.0。
  *   · 读取：读取器轮询 60Hz × 倍率（通过环境变量 CC_READER_INTERVAL_MS 传给 exe）
  *   · 推送：30Hz × 倍率（在 publish 里抽帧，渲染自然跟着这个频率更新）
  * 1.0x = 改造前的全部频率。
@@ -293,7 +296,7 @@ export const SMOOTHNESS_MIN = 0.3
 export const SMOOTHNESS_MAX = 1.0
 export const SMOOTHNESS_DEFAULT = 1.0
 let smoothness = SMOOTHNESS_DEFAULT
-let lastPushAt = 0
+const pushClock = new FrameClock()
 
 export function getOverlaySmoothness(): number {
   return smoothness
@@ -312,19 +315,8 @@ export function setOverlaySmoothness(value: number): number {
   )
   if (next === smoothness) return smoothness
   smoothness = next
-  // 读取器的间隔是启动参数 → 重启一次让它按新间隔轮询
-  if (active) {
-    if (restartTimer) {
-      clearTimeout(restartTimer)
-      restartTimer = null
-    }
-    if (child) {
-      child.removeAllListeners('exit')
-      child.kill()
-      child = null
-    }
-    restartTimer = setTimeout(startReader, 200)
-  }
+  pushClock.reset()
+  if (child) restartReader(200)
   return smoothness
 }
 
@@ -362,9 +354,7 @@ function liveWindows(): BrowserWindow[] {
 
 function publish(snapshot: TelemetrySnapshot) {
   // 流畅度倍率：推送抽帧（读取频率由读取器自己的轮询间隔决定）
-  const now = Date.now()
-  if (now - lastPushAt < Math.round(1000 / (30 * smoothness))) return
-  lastPushAt = now
+  if (!pushClock.due(performance.now(), 30 * smoothness)) return
 
   // 增量照常计算（即便此刻没有窗口）：lastSent 必须始终等于"已同步窗口手里的数据"，
   // 新窗口来要全量时直接给它 lastSent 就和其它窗口一致
@@ -417,6 +407,7 @@ function handleSyncRequest(event: Electron.IpcMainEvent) {
  */
 function markStale(_reason: string) {
   stale = true
+  pushClock.reset()
   setFastProbe(true)
   pauseDetector.noData()
   setPaused(true)
@@ -465,7 +456,6 @@ function handleReaderLine(line: string) {
     return
   }
 
-  active = true
   lastLineAt = Date.now()
   const quad = (value: unknown): number[] =>
     Array.isArray(value) && value.length === 4
@@ -618,82 +608,48 @@ function handleReaderLine(line: string) {
   publish(snapshot)
 }
 
-/**
- * 游戏进程探测（用户要求）：**游戏没运行时就不监测数据**。
- *   · 游戏不在 → stopReader()（真·不轮询共享内存），隐藏遥测窗
- *   · 游戏出现 → 按"有没有启用的遥测窗"决定是否 startReader()
- * 探测本身在 game-process.ts（全应用唯一一处 tasklist）；频率由这里的停更/恢复切换：
- * 数据在流动 30s 一次，停更或没在读 3s 一次（markStale / markRunning / stopReader）。
- */
-let gameProcPresent = false
-/** 首次探测也要触发动作（否则"不在→不在"会被当成无变化而跳过） */
-let gameProbeInit = false
-
-function handleGameProcess(present: boolean) {
-  const first = !gameProbeInit
-  gameProbeInit = true
-  // ⚠️ 每次都上报（宿主侧 setAccRunning 自身幂等）：首次探测可能早于 initTelemetry 的回调接线，
-  //    那时候调的是空函数，只有"每次上报"才能保证接线后一定会生效
-  setAccRunning(present)
-  if (!first && present === gameProcPresent) return
-  gameProcPresent = present
-  // 只有"游戏在运行 + 至少一个遥测窗启用"才真正监听数据
-  applyMonitorState()
-  if (present) {
-    // 游戏起来了：交给原有的暂停检测去管理（先解除"隐藏"）
-    setGamePaused(false)
-  } else {
-    stopReader()
-    // 游戏没运行：**显式**走隐藏入口（销毁覆盖层窗口；state.items 不动，回来时原样恢复）
-    setGamePaused(true)
-  }
-}
-
+// 所有启动路径（包括异常退出、停更恢复、调整倍率）共用同一条件。
+// 旧进程的尾帧和退出回调不能影响下一代读取器。
 function startReader() {
-  if (SIM || child) return
-  const exe = readerPath()
-  // 读取器不存在（开发环境先跑 pnpm build:reader）
-  if (!existsSync(exe)) return
-
-  childStartedAt = Date.now()
-  // stderr 只是读取器的自检输出：直接丢弃（'ignore'），不能接成管道又不读，否则缓冲区满了会卡住读取器
-  const proc = spawn(exe, [], {
+  if (!shouldRead() || child || restartTimer) return
+  childStartedAt = lastLineAt = Date.now()
+  const proc = spawn(readerPath(), [], {
     stdio: ['ignore', 'pipe', 'ignore'],
     windowsHide: true,
-    // 遥测窗流畅度 → 读取器轮询间隔（读取器读这个环境变量，见 acc-shm-reader.cs）
     env: { ...process.env, CC_READER_INTERVAL_MS: String(readerIntervalMs()) },
   })
   child = proc
-
   const rl = readline.createInterface({ input: proc.stdout! })
-  rl.on('line', handleReaderLine)
-
-  // 启动失败（被拦截等）会紧接着触发 exit，由下面的退避重启处理
+  rl.on('line', line => {
+    if (child === proc) handleReaderLine(line)
+  })
+  // spawn 失败也会触发 close，不一定触发 exit。
   proc.on('error', () => {})
-
-  proc.on('exit', () => {
-    if (rl) rl.close()
+  proc.on('close', () => {
+    rl.close()
+    if (child !== proc) return
     child = null
     markStale('读取器退出')
-    // 刚起来就退出：多半是缺文件/被拦截，退避久一点，避免打转
-    const delay = Date.now() - childStartedAt < 2000 ? 5000 : 1000
-    restartTimer = setTimeout(startReader, delay)
+    restartReader(Date.now() - childStartedAt < 2000 ? 5000 : 1000)
   })
 }
 
 function stopReader() {
-  if (restartTimer) {
-    clearTimeout(restartTimer)
-    restartTimer = null
-  }
-  if (child) {
-    const proc = child
-    child = null
-    proc.removeAllListeners('exit')
-    proc.kill()
-  }
-  // 不读数据了 → 也就不再有"数据在流动"的证据，进程探测回到 3s 一次
+  if (restartTimer) clearTimeout(restartTimer)
+  restartTimer = null
+  const proc = child
+  child = null
+  proc?.kill()
   setFastProbe(true)
+}
+
+function restartReader(delay: number) {
+  stopReader()
+  if (!shouldRead()) return
+  restartTimer = setTimeout(() => {
+    restartTimer = null
+    startReader()
+  }, delay)
 }
 
 /**
@@ -707,31 +663,12 @@ const READER_REOPEN_MS = 4_000
 const READER_REOPEN_BACKOFF_MS = 15_000
 let lastReaderRestartAt = 0
 
-/**
- * 停更看门狗：读取器在跑但连一行数据都没来（ACC 退出 / 暂停 / 退回菜单）。
- * 只标记停更并打日志，**不再把界面刷成空状态**（保持最后一帧，用户要求）。
- * ⚠️ 这里必须放在 `stale` 早退之前：否则一旦停更就永远不会再尝试恢复（踩过）。
- */
 function watchdog() {
-  if (!active) return
+  if (!shouldRead() || !child) return
   const idle = Date.now() - lastLineAt
-  if (
-    gameProcPresent && idle > READER_REOPEN_MS &&
-    Date.now() - lastReaderRestartAt > READER_REOPEN_BACKOFF_MS
-  ) {
+  if (idle > READER_REOPEN_MS && Date.now() - lastReaderRestartAt > READER_REOPEN_BACKOFF_MS) {
     lastReaderRestartAt = Date.now()
-    // 数据停更太久：重启读取器以重新打开共享内存（换场次/回菜单后常见）
-    if (restartTimer) {
-      clearTimeout(restartTimer)
-      restartTimer = null
-    }
-    // ⚠️ 这里只能用模块级的 `child`：`proc` / `stopReader` 都是 startReader() 内部的局部量（踩过 ReferenceError）
-    if (child) {
-      child.removeAllListeners('exit')
-      child.kill()
-      child = null
-    }
-    restartTimer = setTimeout(startReader, 200)
+    restartReader(200)
   }
   if (stale) return
   if (idle <= STALE_MS) return
@@ -888,44 +825,38 @@ export function initTelemetry(opts: {
   getWindows: () => BrowserWindow[]
   /** 游戏暂停状态变化时回调（覆盖层据此隐藏/恢复遥测窗） */
   onPausedChange?: (paused: boolean) => void
-    /** ACC 进程是否在运行（游戏未运行时宿主会无条件隐藏遥测窗） */
-    onAccRunningChange?: (running: boolean) => void
+  broadcastConfig: BroadcastOptions['config']
 }) {
-  if (process.platform !== 'win32') return
+  if (process.platform !== 'win32' || unsubscribeGame || simTimer) return
   getWindows = opts.getWindows
   if (opts.onPausedChange) setGamePaused = opts.onPausedChange
-  if (opts.onAccRunningChange) setAccRunning = opts.onAccRunningChange
   if (!syncHandlerRegistered) {
     syncHandlerRegistered = true
     ipcMain.on('telemetry:sync', handleSyncRequest)
   }
-  // 首次探测可能在本行之前就跑完了（ACC Connector 更早启动了共享探测）→ 这里补报一次当前结果
-  setAccRunning(gameProcPresent)
-  // "游戏是否在运行"的持续探测（共享，game-process.ts；不挂在 startReader 里：它可能因 child 已存在而 early-return）
-  onGameProcess(handleGameProcess)
-  startGameProbe()
-  // 按当前"是否有启用的遥测窗"再判定一次（覆盖层可能先于遥测初始化完成）
-  applyMonitorState()
-
-  lastLineAt = Date.now()
   if (SIM) {
-    if (simTimer) return
+    setPaused(false)
     simTimer = setInterval(() => publish(readSim(SIM_TICK_MS / 1000)), SIM_TICK_MS)
-  } else {
-    if (watchdogTimer) return
-    startReader()
-    watchdogTimer = setInterval(watchdog, 500)
+    return
   }
+  broadcastConfig = opts.broadcastConfig
+  gameProcPresent = isGameRunning()
+  unsubscribeGame = onGameProcess(present => {
+    if (present === gameProcPresent) return
+    gameProcPresent = present
+    applyMonitorState()
+  })
+  startGameProbe()
+  applyMonitorState()
+  watchdogTimer = setInterval(watchdog, 500)
 }
 
-export function stopTelemetry() {
-  if (simTimer) {
-    clearInterval(simTimer)
-    simTimer = null
-  }
-  if (watchdogTimer) {
-    clearInterval(watchdogTimer)
-    watchdogTimer = null
-  }
+export function stopTelemetry(): Promise<void> {
+  unsubscribeGame?.()
+  unsubscribeGame = null
+  if (simTimer) clearInterval(simTimer)
+  if (watchdogTimer) clearInterval(watchdogTimer)
+  simTimer = watchdogTimer = null
   stopReader()
+  return stopBroadcast()
 }

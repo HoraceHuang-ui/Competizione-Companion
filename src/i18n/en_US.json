@@ -628,8 +628,8 @@
   "overlay": {
     "title": "Overlays",
     "generalSettings": "General",
-    "showAll": "Show all",
-    "showAllTip": "Turning on shows every widget (missing ones are created at their default position); turning off only hides them - position, size and opacity are kept.",
+    "hideAll": "Hide all",
+    "hideAllTip": "Hide all overlays without changing your selection, layout or settings. Turn this off to restore only the overlays you enabled. Press Ctrl+Alt+H to toggle.",
     "overlaySmoothness": "Overlay smoothness",
     "overlaySmoothnessTooltip": "Higher overlay smoothness means higher sampling and update rates, which may affect game frame rate. Adjust with care.",
     "fastestLapOnlyOnNew": "Only when a new fastest lap is set",

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { requestOverlayFrame, cancelOverlayFrame } from '@/overlay/raf'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { onTelemetrySample, useTelemetry } from '@/overlay/telemetry'
@@ -161,7 +162,7 @@ function stepCollisionFade() {
     COLLISION_FADE_MS,
   )
   if (collisionProgress.value !== p) collisionProgress.value = p
-  if (p < 1) collisionRaf = requestAnimationFrame(stepCollisionFade)
+  if (p < 1) collisionRaf = requestOverlayFrame(stepCollisionFade)
 }
 
 let unsubSample: (() => void) | undefined
@@ -176,14 +177,14 @@ onMounted(() => {
     if (!hit) return
     collisionAt = performance.now()
     collisionProgress.value = 0
-    if (!collisionRaf) collisionRaf = requestAnimationFrame(stepCollisionFade)
+    if (!collisionRaf) collisionRaf = requestOverlayFrame(stepCollisionFade)
   })
 })
 
 onBeforeUnmount(() => {
   unsubSample?.()
   if (collisionRaf) {
-    cancelAnimationFrame(collisionRaf)
+    cancelOverlayFrame(collisionRaf)
     collisionRaf = 0
   }
 })

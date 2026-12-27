@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watch } from 'vue'
+import { requestOverlayFrame, cancelOverlayFrame } from '@/overlay/raf'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { onTelemetrySample, useTelemetry } from '@/overlay/telemetry'
@@ -211,7 +212,7 @@ function stepInvalidFade() {
   invalidRaf = 0
   const p = flashProgress(performance.now() - invalidAt, INVALID_HOLD_MS, INVALID_FADE_MS)
   if (invalidProgress.value !== p) invalidProgress.value = p
-  if (p < 1) invalidRaf = requestAnimationFrame(stepInvalidFade)
+  if (p < 1) invalidRaf = requestOverlayFrame(stepInvalidFade)
 }
 
 // ---------- Stint ----------
@@ -243,7 +244,7 @@ const unsubSample = onTelemetrySample(snapshot => {
     if (lastLapValid === true && valid === false) {
       invalidAt = now
       invalidProgress.value = 0
-      if (!invalidRaf) invalidRaf = requestAnimationFrame(stepInvalidFade)
+      if (!invalidRaf) invalidRaf = requestOverlayFrame(stepInvalidFade)
     }
     lastLapValid = valid
   }
@@ -266,7 +267,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unsubSample?.()
   if (invalidRaf) {
-    cancelAnimationFrame(invalidRaf)
+    cancelOverlayFrame(invalidRaf)
     invalidRaf = 0
   }
 })

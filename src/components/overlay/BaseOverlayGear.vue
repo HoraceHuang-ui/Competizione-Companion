@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { requestOverlayFrame, cancelOverlayFrame } from '@/overlay/raf'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { useTelemetry } from '@/overlay/telemetry'
@@ -13,7 +14,7 @@ import { DEFAULT_REDLINE } from '@/overlay/rpmLamps'
 //   · 正中白色加粗大字 = 挡位（R/N/1..），挡位上方白色小字 = 车速（只有数字）；
 //   · 转速弧画在圆盘**内侧**、紧贴圆边不留间距：8 点钟（0 rpm）→ 12 点 → 4 点钟的
 //     240° 优弧，灰底 10px，白色按 rpm/(红线+800) 比例从 8 点钟延伸；红线−1000 起
-//     进度弧变黄；到红线后以 0.2s/段平滑红黄往复（一个来回 0.4s，三角形波，不硬切）；
+//     进度弧变黄；到红线后红黄交替闪烁；
 //   · 红线与「转速灯」**共用同一份按车配置**（设置页里改）：读「转速灯」实例的
 //     redlineByCar → 自己实例的（没有转速灯实例时设置写到挡位实例上）→ 默认 8000，
 //     经宿主 provide 的实例列表读（见 overlayItems.ts），预览态退回默认值；
@@ -97,16 +98,12 @@ const discBg = computed(() => {
   return `rgba(0, 0, 0, ${props.item.opacity})`
 })
 
-/** 覆盖文字的 0.3s 闪烁（方波），由 rAF 循环里翻转 */
+// 转速弧按需重绘，覆盖文字闪烁不触发 Canvas 更新。
 const coverBlinkOn = ref(true)
-
-// ---------- 转速弧（canvas，rAF 连续重绘：平滑闪烁要逐帧取色） ----------
-
 const ARC_GRAY = '#63636e'
 const YELLOW_RGB: [number, number, number] = [250, 204, 21] // #facc15
 const RED_RGB: [number, number, number] = [239, 68, 68] // #ef4444
 const WHITE = '#ffffff'
-/** 红黄往复一段的时长：0.2s 红→黄、0.2s 黄→红（用户要求平滑过渡） */
 /**
  * 每个颜色停留多久。**100ms** → 红 0.1s / 黄 0.1s，一个完整周期 0.2s，
  * 与「仪表」窗的转速条闪烁（0.2s 一个周期）保持一致（用户要求"同样硬闪"）。
@@ -134,6 +131,7 @@ const canvasRef = ref<HTMLCanvasElement | null>(null)
 let rafId = 0
 
 function drawArc() {
+  rafId = 0
   const now = performance.now()
   const canvas = canvasRef.value
   if (canvas) {
@@ -178,19 +176,38 @@ function drawArc() {
         }
       }
     }
-    // 覆盖文字的 0.3s 方波闪烁
-    const on = Math.floor(now / 300) % 2 === 0
-    if (on !== coverBlinkOn.value) coverBlinkOn.value = on
   }
-  rafId = window.requestAnimationFrame(drawArc)
 }
 
+function invalidateArc() {
+  if (!rafId) rafId = requestOverlayFrame(drawArc)
+}
+
+const shownRpm = computed(() => cover.value === 'none' && tm.active ? tm.rpms : 0)
+const flashing = computed(() => cover.value === 'none' && shownRpm.value >= redline.value)
+watch([shownRpm, redline, cover], invalidateArc, { flush: 'post' })
+watch([cover, flashing], ([mode, blink], _, onCleanup) => {
+  coverBlinkOn.value = true
+  if (mode === 'none' && !blink) return
+  const timer = window.setInterval(() => {
+    if (mode === 'none') invalidateArc()
+    else coverBlinkOn.value = !coverBlinkOn.value
+  }, mode === 'none' ? BLINK_LEG_MS : 300)
+  onCleanup(() => window.clearInterval(timer))
+}, { immediate: true })
+
+let observer: ResizeObserver | undefined
 onMounted(() => {
-  rafId = window.requestAnimationFrame(drawArc)
+  observer = new ResizeObserver(invalidateArc)
+  if (canvasRef.value) observer.observe(canvasRef.value)
+  window.addEventListener('resize', invalidateArc)
+  invalidateArc()
 })
 
 onBeforeUnmount(() => {
-  if (rafId) window.cancelAnimationFrame(rafId)
+  observer?.disconnect()
+  window.removeEventListener('resize', invalidateArc)
+  if (rafId) cancelOverlayFrame(rafId)
 })
 </script>
 

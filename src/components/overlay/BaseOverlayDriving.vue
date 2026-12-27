@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { requestOverlayFrame, cancelOverlayFrame } from '@/overlay/raf'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { onTelemetrySample, useTelemetry } from '@/overlay/telemetry'
@@ -189,7 +190,7 @@ function drawChart() {
 
 function scheduleDraw() {
   if (rafId) return
-  rafId = window.requestAnimationFrame(drawChart)
+  rafId = requestOverlayFrame(drawChart)
 }
 
 let unsubSample: (() => void) | undefined
@@ -262,17 +263,19 @@ onMounted(() => {
     scheduleDraw()
   })
   scheduleDraw()
-  // 预览兜底：500ms 还没有任何样本 → 用合成数据填满
-  synthDelay = setTimeout(() => {
-    synthDelay = null
-    if (samples.length === 0) startSynthetic()
-  }, 500)
+  // ACC 未启动时也可以显示真实遥测窗，只有管理面板的预览允许生成示例波形。
+  if (props.item.id === 'preview') {
+    synthDelay = setTimeout(() => {
+      synthDelay = null
+      if (samples.length === 0) startSynthetic()
+    }, 500)
+  }
 })
 
 onBeforeUnmount(() => {
   unsubSample?.()
   stopSynthetic()
-  if (rafId) window.cancelAnimationFrame(rafId)
+  if (rafId) cancelOverlayFrame(rafId)
 })
 
 // ---------- 开度槽 / 转向条 ----------

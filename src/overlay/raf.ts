@@ -1,60 +1,49 @@
-/**
- * 覆盖层的 rAF 频率上限（「遥测窗流畅度」的一部分）：
- *   · 1.0x = **60Hz**（用户指定）；0.5x = 30Hz；0.3x = 18Hz
- * 做法：模块加载时包一层 requestAnimationFrame，把回调攒起来、按额度节流后再执行；
- * 额度没到时**不执行也不丢弃**，下一个额度一起跑。只影响覆盖层（本模块仅被 src/overlay/ 引用）。
- */
-let factor = 0.5
-let minGapMs = 1000 / (60 * factor)
+import { FrameClock } from './frameClock'
 
-const nativeRaf = window.requestAnimationFrame.bind(window)
-const nativeCancel = window.cancelAnimationFrame.bind(window)
-const pending = new Map<number, FrameRequestCallback>()
+// 只调度 HUD 动画，主窗口与组件布局测量继续使用浏览器原生 rAF。
+const clock = new FrameClock()
+let factor = 1
 let nextId = 1
-let lastRunAt = 0
-let scheduled = false
+let scheduled: number | null = null
+const pending = new Map<number, FrameRequestCallback>()
 
 function schedule() {
-  if (scheduled) return
-  scheduled = true
-  nativeRaf(() => {
-    scheduled = false
-    const now = performance.now()
-    if (now - lastRunAt < minGapMs) {
-      schedule()
-      return
-    }
-    lastRunAt = now
-    const batch = Array.from(pending.entries())
-    pending.clear()
-    for (const pair of batch) {
-      // 单个回调出错不能连累同一批的其它回调
-      try {
-        pair[1](now)
-      } catch {
-        // 忽略
-      }
-    }
-    if (pending.size) schedule()
-  })
+  if (scheduled == null && pending.size) scheduled = window.requestAnimationFrame(run)
 }
 
-window.requestAnimationFrame = ((cb: FrameRequestCallback): number => {
+function run(now: number) {
+  scheduled = null
+  if (clock.due(now, 60 * factor)) {
+    // 本轮新增的任务留给下一帧，同一批中被取消的任务不再执行。
+    for (const id of Array.from(pending.keys())) {
+      const callback = pending.get(id)
+      if (!callback) continue
+      pending.delete(id)
+      try {
+        callback(now)
+      } catch { /* 单个组件出错不影响其余组件 */ }
+    }
+  }
+  schedule()
+}
+
+export function requestOverlayFrame(callback: FrameRequestCallback): number {
   const id = nextId++
-  pending.set(id, cb)
+  pending.set(id, callback)
   schedule()
   return id
-}) as typeof window.requestAnimationFrame
+}
 
-window.cancelAnimationFrame = ((id: number): void => {
-  if (pending.delete(id)) return
-  nativeCancel(id)
-}) as typeof window.cancelAnimationFrame
+export function cancelOverlayFrame(id: number) {
+  pending.delete(id)
+  if (!pending.size && scheduled != null) {
+    window.cancelAnimationFrame(scheduled)
+    scheduled = null
+  }
+}
 
-/** 由遥测快照驱动（0.3~1.0）；非法值忽略 */
 export function setRafFactor(next: number) {
-  if (!Number.isFinite(next) || next <= 0) return
-  if (next === factor) return
+  if (!Number.isFinite(next) || next <= 0 || next === factor) return
   factor = next
-  minGapMs = 1000 / (60 * factor)
+  clock.reset()
 }

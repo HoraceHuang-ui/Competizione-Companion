@@ -25,7 +25,7 @@ import {
   setPitAssistPlayerId,
   setPitAssistTrack,
 } from './pit-assist'
-import { ensureBroadcastConfig, type BroadcastConfigResult } from './acc-broadcast-config'
+import type { BroadcastConfigResult } from './acc-broadcast-config'
 // 车型 id → 组别：直接用项目自带的车型库（顶层键就是 GT3/GT4/GTC/TCX，每台车有 `id`）。
 // 该文件是渲染侧的纯数据 JS 模块，这里为了在广播侧反查组别而直接引用（esbuild 会打进主进程包）。
 // @ts-ignore -- 纯数据模块，无类型声明（渲染侧的 @/utils/carData 声明不覆盖主进程的相对路径引用）
@@ -82,12 +82,8 @@ export function carIdOfModel(carModel: string | null | undefined): number | null
 export const BROADCAST_PROTOCOL_VERSION = 4
 /** 注册重试间隔（密码错/游戏没开广播时） */
 export const REGISTER_RETRY_MS = 10_000
-/** 请求一次报名表后，多久没收到就再请求一次 */
-/**
- * 报名表刷新间隔。实测游戏**每次请求只回一条 `ENTRY_LIST_CAR`**，所以多组别大场次要靠多次请求
- * 才能把条目收齐（收齐才敢发布"组别内名次/车数"）+ 让"总车数"跟着有人进出实时变，
- * 所以取得比较激进（1.5s）。请求带 connectionId、很轻，不会给游戏造成负担。
- */
+// 缺少在场车的报名条目时快速补齐，收齐后只做低频轮转。
+const ENTRY_IDLE_MS = 15_000
 export const ENTRY_LIST_REFRESH_MS = 1_500
 /** 期望的推送间隔（毫秒） */
 /**
@@ -193,6 +189,7 @@ export interface EntryListPacket {
 
 /** 只读快照：给渲染侧用的"我的车"信息 */
 export interface BroadcastMeta {
+  myCarLocation: number | null
   raceNumber: number | null
   driverCategory: number | null
   cupPosition: number | null
@@ -766,10 +763,8 @@ interface BroadcastState {
   track: TrackDataPacket | null
   lastError: string | null
   packets: { result: number; realtime: number; car: number; entryList: number; entryCar: number; track: number; event: number; other: number }
-  registerTimer: NodeJS.Timeout | null
-  entryListTimer: NodeJS.Timeout | null
-  /** TRACK_DATA 的续订定时器 */
-  trackTimer: NodeJS.Timeout | null
+  timer: NodeJS.Timeout | null
+  eventIndex: number | null
   /** 上次请求报名表的时刻（出现没见过的车时立刻补拉，用这个做节流） */
   lastEntryListRequestAt: number
   /** 上次请求赛道数据的时刻 */
@@ -795,9 +790,8 @@ const state: BroadcastState = {
   track: null,
   lastError: null,
   packets: { result: 0, realtime: 0, car: 0, entryList: 0, entryCar: 0, track: 0, event: 0, other: 0 },
-  registerTimer: null,
-  entryListTimer: null,
-  trackTimer: null,
+  timer: null,
+  eventIndex: null,
   lastEntryListRequestAt: 0,
   lastTrackRequestAt: 0,
   entryRequestCursor: 0,
@@ -832,6 +826,7 @@ function sendSocket(buffer: Buffer) {
 
 function sendRegister() {
   if (!state.config || !state.socket) return
+  lastRegisterAt = Date.now()
   sendSocket(
     buildRegister('Competizione Companion', state.config.connectionPassword, state.config.commandPassword),
   )
@@ -841,7 +836,7 @@ function sendRegister() {
 export const ENTRY_REQUEST_WINDOW = 8
 
 function sendRequestEntryList() {
-  if (state.connectionId == null) return
+  if (!state.registered || state.connectionId == null) return
   state.lastEntryListRequestAt = Date.now()
   const id = Buffer.alloc(4)
   id.writeInt32LE(state.connectionId)
@@ -852,8 +847,10 @@ function sendRequestEntryList() {
   //    就只剩自己被关注那辆车的条目了 —— 表现就是"车号/评级/组别排名又没了"。
   //    候选 id = ENTRY_LIST 报的车 id ∪ 已知条目 ∪ 已知实时行；每次轮转一小批（默认 8 条），
   //    几轮之内就能覆盖完整名单，代价可控。
-  const candidates = [...new Set([...state.entryIdByIndex, ...state.entries.keys(), ...state.cars.keys()])]
-  if (candidates.length === 0) return
+  const missing = missingEntries(state.lastEntryListRequestAt)
+  const candidates = missing.length
+    ? missing
+    : [...new Set([...state.entryIdByIndex, ...state.entries.keys(), ...state.cars.keys()])]
   for (let i = 0; i < Math.min(ENTRY_REQUEST_WINDOW, candidates.length); i++) {
     const carEntryId = candidates[state.entryRequestCursor % candidates.length]
     state.entryRequestCursor = (state.entryRequestCursor + 1) % candidates.length
@@ -869,7 +866,7 @@ function sendRequestEntryList() {
  * 游戏随后回一条 `TRACK_DATA`(5)：赛道名 / 赛道 id / **长度（米）** / 相机集 / HUD 页。
  */
 function sendRequestTrackData() {
-  if (state.connectionId == null) return
+  if (!state.registered || state.connectionId == null) return
   state.lastTrackRequestAt = Date.now()
   const id = Buffer.alloc(4)
   id.writeInt32LE(state.connectionId)
@@ -890,7 +887,16 @@ export const STALE_CAR_MS = 20_000
  */
 export const SILENT_REOPEN_MS = 8_000
 let lastPacketAt = Date.now()
-let lastSilentResetAt = 0
+let lastRegisterAt = 0
+
+function missingEntries(now: number): number[] {
+  const missing: number[] = []
+  for (const [id, row] of state.cars) {
+    if (row.at != null && now - row.at > STALE_CAR_MS) continue
+    if (!state.entries.has(id)) missing.push(id)
+  }
+  return missing
+}
 
 /**
  * 纯函数：由"报名条目 + 各车实时行"算出要用的 meta。抽出来是为了能用真实报文做单测。
@@ -1328,33 +1334,45 @@ export function getTrackInfo(): TrackDataPacket | null {
 }
 
 function handleMessage(buffer: Buffer) {
-  lastPacketAt = Date.now()
   const type = buffer[0]
-  switch (type) {
-    case MSG.REGISTRATION_RESULT: {
-      state.packets.result++
-      const result = parseRegistrationResult(buffer)
-      state.connectionId = result.connectionId
-      state.registered = result.success
-      // 注册被拒（多半是密码不匹配）：REGISTER_RETRY_MS 后重试；注意 ACC 只在启动游戏时读 broadcasting.json
-      state.lastError = result.success ? null : result.errorMessage || '注册失败'
-      if (result.success) {
-        sendRequestEntryList()
-        // 赛道数据（赛道名 + **长度（米）**）：和报名表一样，注册成功后主动要一次
-        sendRequestTrackData()
-        if (state.registerTimer) {
-          clearInterval(state.registerTimer)
-          state.registerTimer = null
-        }
-      }
-      break
+  if (type === MSG.REGISTRATION_RESULT) {
+    if (buffer.length < 7) return
+    state.packets.result++
+    const result = parseRegistrationResult(buffer)
+    if (!result.success) {
+      if (!state.registered) state.lastError = result.errorMessage || '注册失败'
+      return
     }
+    // 延迟或重复的回包不能覆盖当前连接，也不能重复拉报名表。
+    if (state.registered) {
+      if (result.connectionId !== state.connectionId) sendSocket(unregisterPacket(result.connectionId))
+      return
+    }
+    lastPacketAt = Date.now()
+    state.connectionId = result.connectionId
+    state.registered = true
+    state.lastError = null
+    sendRequestEntryList()
+    sendRequestTrackData()
+    return
+  }
+  if (!state.registered) return
+  if (type === MSG.ENTRY_LIST || type === MSG.TRACK_DATA) {
+    if (buffer.length < 5 || buffer.readInt32LE(1) !== state.connectionId) return
+  }
+  lastPacketAt = Date.now()
+  switch (type) {
     case MSG.REALTIME_UPDATE: {
       state.packets.realtime++
       const rt = parseRealtimeUpdate(buffer)
       if (rt) {
-        state.focusedCarIndex = rt.focusedCarIndex
         // 事件编号：换服务器才变（同服换赛节不变）→ 车位缓存只按它切分
+        if (state.eventIndex != null && state.eventIndex !== rt.eventIndex) {
+          resetSession()
+          sendRequestEntryList()
+        }
+        state.focusedCarIndex = rt.focusedCarIndex
+        state.eventIndex = rt.eventIndex
         setPitAssistEvent(rt.eventIndex)
         state.sessionType = rt.sessionType
         state.sessionTimeMs = rt.sessionTimeMs
@@ -1374,10 +1392,8 @@ function handleMessage(buffer: Buffer) {
         // 解析结果本来就是新对象：直接打上收到时刻存进去，不再展开复制一份
         update.at = Date.now()
         state.cars.set(update.carIndex, update)
-        // 出现"没见过的车"（有人中途加入服务器）→ 立刻重拉一次报名表，
-        // 不用等 15s 周期，这样"总车数/组别车数"能马上跟上（2s 节流防刷）
-        if (!state.entries.has(update.carIndex) && Date.now() - state.lastEntryListRequestAt > 2000) {
-          state.lastEntryListRequestAt = Date.now()
+        // 收齐后出现新车时立即补拉，同一批车辆共享限频。
+        if (!state.entries.has(update.carIndex) && update.at - state.lastEntryListRequestAt >= ENTRY_LIST_REFRESH_MS) {
           sendRequestEntryList()
         }
       }
@@ -1392,7 +1408,7 @@ function handleMessage(buffer: Buffer) {
       // ⚠️ 这里**不能**再调 sendRequestEntryList()：游戏"每条请求都回一条 ENTRY_LIST"，
       // 收到即重发会形成请求回环 —— 实测 27 辆车的服务器上放大到我们 2600 请求/s、
       // 游戏 8000 回包/s，游戏 CPU 被吃光、帧率大跌（2026-10 实测定位）。
-      // 刷新节奏全部交给 entryListTimer（1.5s 一轮）与"发现没见过的车"那条 2s 节流路径。
+      // 刷新只由定时调度和新车补拉触发。
       break
     }
     case MSG.ENTRY_LIST_CAR: {
@@ -1421,90 +1437,126 @@ function handleMessage(buffer: Buffer) {
   }
 }
 
+function unregisterPacket(id: number): Buffer {
+  const packet = Buffer.alloc(5)
+  packet[0] = OUT.UNREGISTER
+  packet.writeInt32LE(id, 1)
+  return packet
+}
+
+function resetSession() {
+  state.cars.clear()
+  state.entries.clear()
+  state.entryIdByIndex = []
+  state.entryListCount = 0
+  state.entryRequestCursor = 0
+  state.sessionIndex = state.eventIndex = state.focusedCarIndex = null
+  state.sessionType = state.sessionTimeMs = state.sessionTotalMs = null
+  state.track = null
+  state.lastTrackRequestAt = state.lastEntryListRequestAt = 0
+  metaCache = null
+  leaderboardCache = { at: 0, rows: [] }
+}
+
+// 单一时钟负责初次注册重试、静默恢复和两类数据刷新。等待注册期间不发业务请求。
+function tickBroadcast() {
+  const now = Date.now()
+  if (!state.registered) {
+    if (now - lastRegisterAt >= REGISTER_RETRY_MS) sendRegister()
+    return
+  }
+  if (now - lastPacketAt > SILENT_REOPEN_MS) {
+    if (state.connectionId != null) sendSocket(unregisterPacket(state.connectionId))
+    state.connectionId = null
+    state.registered = false
+    resetSession()
+    sendRegister()
+    return
+  }
+  const elapsed = now - state.lastEntryListRequestAt
+  if (
+    elapsed >= ENTRY_IDLE_MS ||
+    (elapsed >= ENTRY_LIST_REFRESH_MS && (!state.cars.size || missingEntries(now).length > 0))
+  ) {
+    sendRequestEntryList()
+  }
+  if (now - state.lastTrackRequestAt >= TRACK_DATA_REFRESH_MS) sendRequestTrackData()
+}
+
 export interface BroadcastOptions {
-  /** 文档目录（Electron 里用 app.getPath('documents')），默认按用户目录推 */
-  documentsDir?: string
-  /** 测试用：注入 UdpSocket 工厂 */
+  config: BroadcastConfigResult
   socketFactory?: () => dgram.Socket
 }
 
-/** 启动监听（幂等）：读配置 → 建 socket → 注册 → 周期重试 */
-export function initBroadcast(options: BroadcastOptions = {}): void {
-  if (state.socket) return
-
-  const documentsDir = options.documentsDir
-  if (!documentsDir) return
-  const config = ensureBroadcastConfig(documentsDir, () => {})
-  // 广播端口不可用：跳过监听
-  if (!(config.port > 0)) return
+export function initBroadcast({ config, socketFactory }: BroadcastOptions): void {
+  if (state.socket || !(config.port > 0)) return
   state.config = config
-
-  const socket = options.socketFactory ? options.socketFactory() : dgram.createSocket('udp4')
+  const socket = socketFactory ? socketFactory() : dgram.createSocket('udp4')
   state.socket = socket
-  socket.on('message', handleMessage)
+  socket.on('message', (buffer, remote) => {
+    if (remote && remote.address !== '127.0.0.1') return
+    if (state.socket !== socket) {
+      // 已经关窗，只接受在途的注册确认并立即释放它。
+      if (buffer.length >= 7 && buffer[0] === MSG.REGISTRATION_RESULT && buffer[5] === 1) {
+        lateRegistration.get(socket)?.(buffer.readInt32LE(1))
+      }
+      return
+    }
+    try {
+      handleMessage(buffer)
+    } catch {
+      // 丢弃残缺报文
+    }
+  })
   socket.on('error', error => {
-    state.lastError = error.message
+    if (state.socket === socket) state.lastError = error.message
   })
   socket.bind(0, '127.0.0.1', () => {
+    if (state.socket !== socket) return
     sendRegister()
-    state.registerTimer = setInterval(() => {
-      if (!state.registered) sendRegister()
-    }, REGISTER_RETRY_MS)
-    state.entryListTimer = setInterval(() => {
-      if (state.registered) sendRequestEntryList()
-    }, ENTRY_LIST_REFRESH_MS)
-    state.trackTimer = setInterval(() => {
-      if (state.registered) sendRequestTrackData()
-    }, TRACK_DATA_REFRESH_MS)
+    state.timer = setInterval(tickBroadcast, 500)
   })
 }
 
-/**
- * 停止监听（退出时）。
- * ⚠️ **必须先发 `UNREGISTER_COMMAND_APPLICATION`（类型 9 + connectionId）**：ACC 会把注册过的
- * 连接一直留着，只有收到注销才释放 —— 实测连接堆多了之后游戏对新注册**完全不应答**
- * （连"密码错"的回包都没有，表现为界面里车号/评级/组别全没了），重启游戏才能清空。
- */
-export function stopBroadcast(): void {
-  if (state.registerTimer) clearInterval(state.registerTimer)
-  if (state.entryListTimer) clearInterval(state.entryListTimer)
-  if (state.trackTimer) clearInterval(state.trackTimer)
-  state.registerTimer = null
-  state.entryListTimer = null
-  state.trackTimer = null
-
-  const socket = state.socket
-  const connectionId = state.connectionId
+// 退出时等发送回调再关闭 socket。若最后一个遥测窗刚被关掉，仍需等之前的注销完成。
+const closing = new Set<Promise<void>>()
+const lateRegistration = new WeakMap<dgram.Socket, (id: number) => void>()
+export function stopBroadcast(): Promise<void> {
+  if (state.timer) clearInterval(state.timer)
+  state.timer = null
+  const { socket, connectionId, config } = state
   state.socket = null
   state.registered = false
   state.connectionId = null
-  // 赛道数据跟着连接走：清掉，免得下次注册后拿旧赛道的长度去换算新赛道的 spline
-  state.track = null
-  state.sessionIndex = null
-  if (!socket) return
-
-  const finish = () => {
-    try {
-      socket.close()
-    } catch {
-      // 忽略
-    }
+  resetSession()
+  if (socket) {
+    const closed = new Promise<void>(resolve => {
+      let done = false
+      const finish = () => {
+        if (done) return
+        done = true
+        lateRegistration.delete(socket)
+        clearTimeout(timeout)
+        try { socket.close() } catch { /* 尚未绑定 */ }
+        resolve()
+      }
+      const timeout = setTimeout(finish, 300)
+      if (!config) return finish()
+      const release = (id: number) => {
+        lateRegistration.delete(socket)
+        try {
+          socket.send(unregisterPacket(id), config.port, '127.0.0.1', finish)
+        } catch {
+          finish()
+        }
+      }
+      if (connectionId != null) return release(connectionId)
+      lateRegistration.set(socket, release)
+    })
+    closing.add(closed)
+    void closed.then(() => closing.delete(closed))
   }
-  if (connectionId != null) {
-    // 注销包：类型 9 + connectionId(i32)
-    const payload = Buffer.alloc(5)
-    payload.writeUInt8(OUT.UNREGISTER, 0)
-    payload.writeInt32LE(connectionId, 1)
-    try {
-      socket.send(payload, payload.length, state.config?.port ?? 0, '127.0.0.1', () => finish())
-      // 兜底：300ms 内没回调也要关掉
-      setTimeout(finish, 300)
-      return
-    } catch {
-      // 落到下面直接关
-    }
-  }
-  finish()
+  return Promise.all(closing).then(() => {})
 }
 
 /**
@@ -1554,19 +1606,3 @@ export function getMySectorInfo(localCarEntryId?: number | null): MySectorInfo |
   }
   return null
 }
-
-// 广播静默看门狗（独立计时器）：见 SILENT_REOPEN_MS 的说明 ——
-// 换场次/回菜单后游戏会静默丢掉注册，这里重新注册并重拉报名表。
-setInterval(() => {
-  if (!state.socket) return
-  if (Date.now() - lastPacketAt <= SILENT_REOPEN_MS) return
-  // 退避：刚重置过就再等一下
-  if (Date.now() - lastSilentResetAt < SILENT_REOPEN_MS) return
-  lastSilentResetAt = Date.now()
-  lastPacketAt = Date.now()
-  state.registered = false
-  state.cars.clear()
-  state.entries.clear()
-  sendRegister()
-  sendRequestEntryList()
-}, 2_000)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { watch, computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { requestOverlayFrame, cancelOverlayFrame } from '@/overlay/raf'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
 import { onTelemetrySample, useTelemetry } from '@/overlay/telemetry'
@@ -294,7 +295,7 @@ function stepImpactFade() {
     if (p < 1) active = true
   }
   // 全部回到原色就停掉 rAF，不空转
-  if (active) impactRaf = requestAnimationFrame(stepImpactFade)
+  if (active) impactRaf = requestOverlayFrame(stepImpactFade)
 }
 
 let unsubSample: (() => void) | undefined
@@ -314,14 +315,14 @@ onMounted(() => {
       impactFlashAt[i] = now
       impactProgress.value[i] = 0
     }
-    if (!impactRaf) impactRaf = requestAnimationFrame(stepImpactFade)
+    if (!impactRaf) impactRaf = requestOverlayFrame(stepImpactFade)
   })
 })
 
 onBeforeUnmount(() => {
   unsubSample?.()
   if (impactRaf) {
-    cancelAnimationFrame(impactRaf)
+    cancelOverlayFrame(impactRaf)
     impactRaf = 0
   }
 })

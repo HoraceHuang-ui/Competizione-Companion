@@ -8,10 +8,9 @@ import axios from 'axios'
 import fs, { promises as fsPromises } from 'fs'
 import { initAccConnector } from './accConnector'
 import { initAiStream } from './ai'
-import { initOverlay, shutdownOverlay, getOverlayWindows, setGamePaused, setAccRunning } from './overlay'
+import { initOverlay, shutdownOverlay, getOverlayWindows, setGamePaused } from './overlay'
 import { initTelemetry, stopTelemetry } from './telemetry'
 import { ensureBroadcastConfig } from './acc-broadcast-config'
-import { initBroadcast, stopBroadcast } from './acc-broadcast'
 import { flushBrakePoints, initBrakePoints } from './brake-points'
 
 const i18n = {
@@ -134,16 +133,11 @@ async function createWindow() {
   initTelemetry({
     getWindows: getOverlayWindows,
     onPausedChange: setGamePaused,
-    onAccRunningChange: setAccRunning,
+    // 启动时检查一次配置，运行中按需订阅，不重复读写配置文件。
+    broadcastConfig: ensureBroadcastConfig(app.getPath('documents'), () => {}),
   })
-  // ACC UDP 广播配置：每次启动都静默检查一遍（缺了就补、关了就开）。
-  // 车号 / 评级 / 组别内名次与车数 只能从这个广播拿，所以要保证它一直是打开的（详见 acc-broadcast-config.ts）。
-  ensureBroadcastConfig(app.getPath('documents'), () => {})
-  // UDP 广播监听：注册 ACC 的 broadcasting（拿车号/评级/组别内名次与车数）。
-  // 注册失败（游戏没开广播 / 游戏启动后改过密码）会自动周期重试，游戏重启后自动接上。
   // 「刹车点」历史数据：加载磁盘 + 注册 IPC
   initBrakePoints()
-  initBroadcast({ documentsDir: app.getPath('documents') })
   // if (store.get('max')) {
   //   win.maximize()
   // }
@@ -560,9 +554,18 @@ app.whenReady().then(createWindow)
 
 // 退出前把「刹车点」的合并写落盘
 app.on('will-quit', () => flushBrakePoints())
-app.on('before-quit', () => {
-  stopTelemetry()
-  stopBroadcast()
+// 等待 UDP 注销发送完成再退出，防止 Electron 先结束事件循环。
+let quitting = false
+let telemetryStopped = false
+app.on('before-quit', event => {
+  if (telemetryStopped) return
+  event.preventDefault()
+  if (quitting) return
+  quitting = true
+  void stopTelemetry().finally(() => {
+    telemetryStopped = true
+    app.quit()
+  })
 })
 
 app.on('window-all-closed', () => {

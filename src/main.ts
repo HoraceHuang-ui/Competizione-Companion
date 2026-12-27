@@ -37,6 +37,11 @@ if (isOverlayWindow) {
       postMessage({ payload: 'removeLoading' }, '*')
     })
 } else {
+  // 不进入管理面板也应恢复上次的采样倍率。
+  try {
+    const saved = Number(localStorage.getItem('cc.overlaySmoothness'))
+    if (Number.isFinite(saved) && saved > 0) void window.overlay?.setSmoothness(saved)
+  } catch { /* 无法访问 localStorage 时沿用默认倍率 */ }
   const pinia = createPinia()
   pinia.use(piniaPluginPersistedstate)
 

@@ -234,6 +234,8 @@ function migrateDefaultSize(item: OverlayItem) {
 function sanitizeItem(raw: any): OverlayItem | null {
   // 「全屏刹车」组件已删除：老配置里的实例直接丢弃（否则会渲染出一个空窗口）
   if (raw?.widget === 'fullscreenBrake') return null
+  // 「测试」组件已删除：老配置里的实例同样直接丢弃
+  if (raw?.widget === 'test') return null
   if (!raw || typeof raw !== 'object') return null
   if (typeof raw.id !== 'string' || !raw.id) return null
   if (typeof raw.widget !== 'string' || !raw.widget) return null
@@ -291,12 +293,12 @@ function loadState() {
         : [],
     }
   } catch {
-    // 首次运行：给一个 BaseOverlayTest 组件，方便直接看到效果
+    // 首次运行：默认不带任何遥测窗（「测试」组件已删除，用户可在面板里自行启用）
     state = {
       enabled: true,
       hideWhenPaused: true,
       displacement: false,
-      items: [createItem({ widget: 'test' })],
+      items: [],
     }
   }
 }

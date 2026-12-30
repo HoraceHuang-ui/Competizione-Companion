@@ -566,19 +566,16 @@ onBeforeUnmount(() => {
               <div class="flex flex-row items-center justify-between gap-3">
                 <div class="flex flex-row items-center gap-1">
                   <span class="opacity-80">{{ t('overlay.hideAll') }}</span>
-                  <kbd class="ml-2 text-sm opacity-70">Ctrl+Alt+H</kbd>
-                  <mdui-tooltip :content="t('overlay.hideAllTip')">
-                    <mdui-button-icon>
-                      <mdui-icon-help-outline--rounded></mdui-icon-help-outline--rounded>
-                    </mdui-button-icon>
-                  </mdui-tooltip>
                 </div>
+                <div class="flex flex-row items-center gap-3">
+                  <kbd class="ml-2 text-sm opacity-70">Ctrl+Alt+H</kbd>
                 <mdui-switch
                   :aria-label="t('overlay.hideAll')"
                   aria-keyshortcuts="Control+Alt+H"
                   :checked="hideAll"
                   @change="onToggleHideAll"
                 ></mdui-switch>
+                </div>
               </div>
 
               <div class="flex flex-row items-center gap-3">
@@ -606,11 +603,6 @@ onBeforeUnmount(() => {
               <div class="flex flex-row items-center justify-between gap-3">
                 <div class="flex flex-row items-center gap-1">
                   <span class="opacity-80">{{ t('overlay.hideWhenPaused') }}</span>
-                  <mdui-tooltip :content="t('overlay.hideWhenPausedTip')">
-                    <mdui-button-icon>
-                      <mdui-icon-help-outline--rounded></mdui-icon-help-outline--rounded>
-                    </mdui-button-icon>
-                  </mdui-tooltip>
                 </div>
 
                 <mdui-switch
@@ -685,11 +677,6 @@ onBeforeUnmount(() => {
               <div v-if="previewItem.widget === 'fastestLap'" class="flex flex-row items-center justify-between gap-3">
                 <div class="flex flex-row items-center gap-1">
                   <span class="opacity-80">{{ t('overlay.fastestLapOnlyOnNew') }}</span>
-                  <mdui-tooltip :content="t('overlay.fastestLapOnlyOnNewTip')">
-                    <mdui-button-icon>
-                      <mdui-icon-help-outline--rounded></mdui-icon-help-outline--rounded>
-                    </mdui-button-icon>
-                  </mdui-tooltip>
                 </div>
                 <mdui-switch
                   :checked="fastestLapOnlyOnNew"

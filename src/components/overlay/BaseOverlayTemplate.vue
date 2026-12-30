@@ -47,7 +47,7 @@ import 'mdui/components/button-icon.js'
 // 保持窗口可交互，避免拖到一半鼠标穿透出去。
 //
 // 用法：子组件只要 defineOptions({ inheritAttrs: false }) 再 v-bind="$attrs" 套一层，
-// 具体写法见 BaseOverlayTest.vue。
+// 具体写法见 BaseOverlayWeather.vue。
 // 注意：不要在本文件的注释里写字面量的 SFC 标签，解析器会把注释里的结束标签当成
 // 块结束，直接报「Element is missing end tag」。
 // ---------------------------------------------------------------------------

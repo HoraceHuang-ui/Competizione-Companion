@@ -16,7 +16,7 @@
 
 ## 硬性约定
 
-- **遥测窗（Overlays，即覆盖层窗口里的那些组件）**：基座是 `src/components/overlay/BaseOverlayTemplate.vue`，新组件只要在 `src/overlay/registry.ts` 注册一行就会自动出现在管理面板侧边栏。组件写法见 `BaseOverlayTest.vue`（`defineOptions({ inheritAttrs: false })` + `v-bind="$attrs"`，必填的 `item` 单独声明并显式传入）。
+- **遥测窗（Overlays，即覆盖层窗口里的那些组件）**：基座是 `src/components/overlay/BaseOverlayTemplate.vue`，新组件只要在 `src/overlay/registry.ts` 注册一行就会自动出现在管理面板侧边栏。组件写法见 `BaseOverlayWeather.vue`（`defineOptions({ inheritAttrs: false })` + `v-bind="$attrs"`，必填的 `item` 单独声明并显式传入）。
 - 覆盖层窗口**没有接 Pinia**（两个窗口共用同一份 localStorage 会互相覆盖）。遥测数据走 `src/overlay/telemetry.ts` 的模块级 reactive，不要改用 Pinia。
 - 遥测数据**不要在组件里加 props 传**：组件内部 `useTelemetry()` 自取；需要逐样本（曲线）用 `onTelemetrySample()`。
 - **遥测停更时保持最后一帧**：ACC 退出/暂停/回菜单时，主进程只标记停更（`markStale`），**绝不推空快照**；渲染侧也把 `active:false` 的快照挡掉。组件因此不需要为"停更"做特殊处理 —— 只有"从没收到过数据"时才是占位符初值。

@@ -19,11 +19,10 @@ import BaseOverlayFastestLap from '@/components/overlay/BaseOverlayFastestLap.vu
 import BaseOverlayBrakePoint from '@/components/overlay/BaseOverlayBrakePoint.vue'
 import BaseOverlayDash from '@/components/overlay/BaseOverlayDash.vue'
 import BaseOverlaySectorTimes from '@/components/overlay/BaseOverlaySectorTimes.vue'
-import BaseOverlayTest from '@/components/overlay/BaseOverlayTest.vue'
 
 // 遥测窗注册表。
 // 以后新增组件只要在这里登记一行，主窗口 / 覆盖层就能通过 widget 键找到它。
-// 约定：组件必须基于 BaseOverlayTemplate 实现，并透传 $attrs（见 BaseOverlayTest 顶部的写法）。
+// 约定：组件必须基于 BaseOverlayTemplate 实现，并透传 $attrs（见 BaseOverlayWeather 顶部的写法）。
 
 export interface OverlayWidgetDef {
   id: string
@@ -178,12 +177,6 @@ export const OVERLAY_WIDGETS: OverlayWidgetDef[] = [
     // 能装下最长的单个 chip（NO BEST）即可，判罚出现时组件会按内容自己撑开（只增不减）
     defaultSize: { width: 90, height: 32 },
     component: BaseOverlayPenalty,
-  },
-  {
-    id: 'test',
-    nameKey: 'overlay.widgetTest',
-    defaultSize: { width: 220, height: 120 },
-    component: BaseOverlayTest,
   },
 ]
 

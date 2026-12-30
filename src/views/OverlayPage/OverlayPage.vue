@@ -200,6 +200,18 @@ const previewItem = ref<OverlayItem>({
   props: {},
 })
 
+/**
+ * 「输入」遥测窗：宽度由「图表宽度」设置决定 —— 图表 338px（1.2x 时）× 等比 + 固定 82px。
+ * 预览直接从 props 推导基准宽度：主进程往返期间实例的 baseWidth 可能还是旧值，
+ * 若跟着 src.baseWidth 走，预览会先被组件撑到目标宽度、再被旧状态拉回默认宽度（闪回）。
+ */
+function drivingPreviewBaseWidth(rawProps: Record<string, unknown> | undefined): number {
+  const raw = Number((rawProps as { chartWidth?: number } | undefined)?.chartWidth)
+  const factor =
+    Number.isFinite(raw) && raw > 0 ? Math.min(2, Math.max(0.6, Math.round(raw * 10) / 10)) : 1.2
+  return Math.round((338 / 1.2) * factor) + 82
+}
+
 watch(
   [current, item],
   () => {
@@ -218,7 +230,9 @@ watch(
       // 预览统一按 16:9 的图框画，见下面的 previewWidth/previewHeight
       baseWidth: forced?.fullscreen
         ? FULLSCREEN_PREVIEW.width
-        : src?.baseWidth ?? def?.defaultSize.width ?? 220,
+        : def?.id === 'driving'
+          ? drivingPreviewBaseWidth(src?.props as Record<string, unknown> | undefined)
+          : src?.baseWidth ?? def?.defaultSize.width ?? 220,
       baseHeight: forced?.fullscreen
         ? FULLSCREEN_PREVIEW.height
         : src?.baseHeight ?? def?.defaultSize.height ?? 120,

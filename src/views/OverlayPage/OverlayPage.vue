@@ -414,6 +414,31 @@ function onChartSpeedCommit(value: unknown) {
   void applyWidgetProp('chartSpeed', v)
 }
 
+/** 「输入」：图表宽度（0.6~2.0，默认 1.2，步长 0.1）；拖动中只更新显示，松手才落盘 */
+const CHART_WIDTH_MIN = 0.6
+const CHART_WIDTH_MAX = 2.0
+const CHART_WIDTH_DEFAULT = 1.2
+const chartWidth = computed(() => {
+  const v = Number(
+    (item.value?.props as { chartWidth?: number } | undefined)?.chartWidth ??
+      (previewItem.value?.props as { chartWidth?: number } | undefined)?.chartWidth,
+  )
+  if (!Number.isFinite(v) || v <= 0) return CHART_WIDTH_DEFAULT
+  return Math.min(CHART_WIDTH_MAX, Math.max(CHART_WIDTH_MIN, Math.round(v * 10) / 10))
+})
+const chartWidthDraft = ref<number | null>(null)
+const chartWidthShown = computed(() => chartWidthDraft.value ?? chartWidth.value)
+function onChartWidthInput(value: unknown) {
+  const v = Math.min(CHART_WIDTH_MAX, Math.max(CHART_WIDTH_MIN, Number(value) || CHART_WIDTH_DEFAULT))
+  chartWidthDraft.value = Math.round(v * 10) / 10
+}
+function onChartWidthCommit(value: unknown) {
+  onChartWidthInput(value)
+  const v = chartWidthDraft.value ?? chartWidth.value
+  chartWidthDraft.value = null
+  void applyWidgetProp('chartWidth', v)
+}
+
 /** 「仪表」：显示转速灯（默认关）*/
 const dashRpmLamps = computed(
   () =>
@@ -698,6 +723,22 @@ onBeforeUnmount(() => {
                   nolabel
                 ></mdui-slider>
                 <span class="w-14 shrink-0 text-right">{{ chartSpeedShown.toFixed(2) }}x</span>
+              </div>
+
+              <!-- 「输入」：图表宽度（与数值等比，默认 1.2x；滑块步长 0.1x）-->
+              <div v-if="previewItem.widget === 'driving'" class="flex flex-row items-center gap-3">
+                <div class="w-28 shrink-0 opacity-80">{{ t('overlay.chartWidth') }}</div>
+                <mdui-slider
+                  class="flex-1"
+                  :value="chartWidthShown"
+                  :min="0.6"
+                  :max="2"
+                  :step="0.1"
+                  @input="onChartWidthInput($event.target.value)"
+                  @change="onChartWidthCommit($event.target.value)"
+                  nolabel
+                ></mdui-slider>
+                <span class="w-14 shrink-0 text-right">{{ chartWidthShown.toFixed(1) }}x</span>
               </div>
 
               <!-- 「仪表」：显示转速灯（打开后第一排转速条换成转速灯）-->

@@ -634,6 +634,7 @@
     "fastestLapOnlyOnNew": "Only when a new fastest lap is set",
     "brakePointSound": "Sound alert",
     "chartSpeed": "Chart speed",
+    "chartWidth": "Chart width",
     "dashRpmLamps": "Show RPM lamps",
     "hideWhenPaused": "Hide overlays while the game is paused",
     "displacementMode": "Always-show mode",

@@ -633,6 +633,7 @@
     "fastestLapOnlyOnNew": "仅在刷新最快圈时显示",
     "brakePointSound": "声音提示",
     "chartSpeed": "图表流速",
+    "chartWidth": "图表宽度",
     "dashRpmLamps": "显示转速灯",
     "hideWhenPaused": "游戏暂停时隐藏遥测窗",
     "displacementMode": "常显模式",

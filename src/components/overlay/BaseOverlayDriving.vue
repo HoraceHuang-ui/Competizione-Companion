@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watch } from 'vue'
 import { requestOverlayFrame, cancelOverlayFrame } from '@/overlay/raf'
 import BaseOverlayTemplate from './BaseOverlayTemplate.vue'
 import type { OverlayItem } from '@/overlay/types'
@@ -36,6 +36,58 @@ const chartSpeed = computed(() => {
 })
 /** 实际时间窗口 = 默认窗口 ÷ 流速 */
 const CHART_WINDOW_MS = computed(() => BASE_WINDOW_MS / chartSpeed.value)
+/**
+ * 图表宽度倍率（组件设置项：0.6 ~ 2.0，默认 1.2，步长 0.1）。
+ * **越大 = 图表越宽**，宽度与数值是**等比关系**（2.0x 是 1.2x 的 2.0/1.2 倍）。
+ */
+const CHART_WIDTH_MIN = 0.6
+const CHART_WIDTH_MAX = 2.0
+const CHART_WIDTH_DEFAULT = 1.2
+const chartWidth = computed(() => {
+  const raw = Number((props.item?.props as { chartWidth?: number } | undefined)?.chartWidth)
+  if (!Number.isFinite(raw) || raw <= 0) return CHART_WIDTH_DEFAULT
+  return Math.min(CHART_WIDTH_MAX, Math.max(CHART_WIDTH_MIN, Math.round(raw * 10) / 10))
+})
+/**
+ * 图表基准宽度（1.0x 时的像素）。
+ * 默认 1.2x 对应 338px = 默认组件宽 420 − 固定占用 82px
+ * （左右内边距 8×2 + 3 个 6px 间隙 + 两个 22px 开度槽 + 4px 转向条；
+ *  全局 box-sizing: border-box，槽的 22px 已含 1px 边框）。
+ * 于是 1.2x → 338px，2.0x → 563px，0.6x → 169px。
+ */
+const DRIVING_FIXED_PX = 82
+const CHART_BASE_PX = (420 - DRIVING_FIXED_PX) / CHART_WIDTH_DEFAULT
+/** 图表像素宽度（取整，避免半像素模糊）*/
+const chartPx = computed(() => Math.round(CHART_BASE_PX * chartWidth.value))
+
+const attrs = useAttrs()
+/**
+ * 通知宿主落盘。
+ * 注意：不能声明 `commit` 这个 emit —— 一旦声明，Vue 会把 onCommit 从 $attrs 摘掉，
+ * 基座靠 v-bind="$attrs" 转发的拖动/缩放提交就断线（见 AGENTS.md）。
+ */
+function requestCommit() {
+  const handler = attrs.onCommit as
+    | ((...args: unknown[]) => void)
+    | Array<(...args: unknown[]) => void>
+    | undefined
+  if (Array.isArray(handler)) handler.forEach(fn => fn())
+  else if (typeof handler === 'function') handler()
+}
+/**
+ * 图表宽度变了 → 组件宽度跟着收放（宽度 = 图表 + 固定部分）。
+ * 否则变宽会被内容层的 overflow 裁掉、变窄时右侧留空。
+ */
+watch(
+  chartPx,
+  px => {
+    const next = px + DRIVING_FIXED_PX
+    if (props.item.baseWidth === next) return
+    props.item.baseWidth = next
+    requestCommit()
+  },
+  { immediate: true },
+)
 /** 曲线线宽（按需求固定 4px），并且不做任何平滑 */
 const CHART_LINE_WIDTH = 4
 
@@ -314,7 +366,7 @@ const steerFillStyle = computed(() => {
   <BaseOverlayTemplate v-bind="$attrs" :item="item">
     <div class="driving">
       <!-- 左：油门（绿，TC 介入转黄）/ 刹车（红，ABS 介入转蓝）随实时时间滚动的曲线 -->
-      <canvas ref="canvasRef" class="chart"></canvas>
+      <canvas ref="canvasRef" class="chart" :style="{ width: `${chartPx}px` }"></canvas>
 
       <!-- 刹车开度槽：上方数字是当前百分比（不带 % 号），槽本身的高度 = 图表高度 − 字高 -->
       <div class="slot-col">
@@ -361,9 +413,9 @@ const steerFillStyle = computed(() => {
   -webkit-font-smoothing: antialiased;
 }
 
-/* 曲线画布：占满剩余宽度 */
+/* 曲线画布：基准宽度由「图表宽度」设置决定（与数值等比）；额外空间可伸缩（手动拉宽时仍能铺满） */
 .chart {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   height: 100%;
   display: block;
